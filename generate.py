@@ -79,3 +79,16 @@ def load_km(path):
         mo1 = f["mo1"]
         mo2 = f["mo2"]
     return centers, pdf, mo1, mo2
+
+
+generate(Path("/net/home/zach/") / "test", 0.1, int(1e8), 0.016, 1.1, 1e-5, 0.1)
+do_km(Path("/net/home/zach/") / "test", 0.1, 100, 2e-3)
+c, p, m1, m2 = load_km(Path("/net/home/zach/") / "test")
+
+import matplotlib.pyplot as plt
+
+fig, axes = plt.subplots(3)
+axes[0].plot(c, p)
+axes[1].plot(c, m1)
+axes[2].plot(c, m2)
+fig.savefig(Path("/net/home/zach/") / "test/test.png")
