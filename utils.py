@@ -109,7 +109,7 @@ class SteadyFP:
 
         q_hat = np.linalg.lstsq(self.A[1:, 1:], -self.A[1:, 0], rcond=1e-6)[0]
         q_hat = np.append([1], q_hat)
-        hist = np.real(ifftn(np.reshape(q_hat, self.N))) / np.prod(self.dx)
+        hist = np.abs(ifftn(np.reshape(q_hat, self.N))) / np.prod(self.dx)
         hist /= np.nansum(hist)
         return hist
 
@@ -128,7 +128,7 @@ def jeffreys_divergence(
     tol: Optional[float] = None,
 ):
     if tol is None:
-        tol = max(min(p_in.flatten()), min(q_in.flatten()))
+        tol = max(min(p_in[p_in > 0].flatten()), min(q_in[q_in > 0].flatten()))
     q = q_in.copy()
     p = p_in.copy()
     q[q < tol] = tol
