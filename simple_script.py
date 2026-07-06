@@ -1,5 +1,7 @@
 # %%
 from time import time_ns
+from sys import stderr
+from subprocess import run
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -9,7 +11,6 @@ from pathlib import Path
 
 from generate import generate, do_km, load_km, do_km_h5
 from utils import SteadyFP
-from sys import stderr
 
 
 # %%
@@ -59,6 +60,7 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None):
     fig_mo2.savefig(fig_path / f"moment2{suffix}.png")
     # set min max of the y axis to be the 'true' dataset only
     if true_kmc is not None:
+        T_centers, T_pdf, T_mo1, T_mo2 = true_kmc
         true_min_mo1 = np.min(T_mo1)
         true_max_mo1 = np.max(T_mo1)
         range_1 = true_max_mo1 - true_min_mo1
@@ -250,31 +252,51 @@ def SSR_Loop_diffusion(x_sym, kmc, sfp):
     return final_values, final_coeffs, sympy_lib
 
 
+def get_trajectory_simple(N: int, x0, dt, drift_func, diffusion_func, rng=None):
+    """Integrate with a simple Euler-Maruyama scheme"""
+    if rng is None:
+        rng = np.random.default_rng()
+    time = np.arange(N, dtype=float) * dt
+    x = np.zeros_like(time)
+    dbeta = rng.normal(0, np.sqrt(dt), int(N - 1))
+    x[0] = x0
+    for i in range(N - 1):
+        drift = drift_func(x[i])
+        diffusion = np.sqrt(2 * diffusion_func(x[i]))
+        x[i + 1] = x[i] + drift * dt + diffusion * dbeta[i]
+    return time, x
+
+
 # %%
-
-
-def thing(
-    data_path, output_path, N_timesteps, R, m, ep0, ep1, datagen=False, kmgen=False
+def do_regression_simple(
+    data_path: Path,
+    output_path: Path,
+    integration_params: tuple[int, float, float, float, float, float],
+    km_params: tuple[int, float],
+    datagen=False,
+    kmgen=False,
 ):
+    """integration_params = (N_timesteps, dt, R, m, ep0, ep1)
+
+    km_params = (N_km, bw)
+    """
     data_path.mkdir(511, True, True)
     output_path.mkdir(511, True, True)
+    N_timesteps, dt, R, m, ep0, ep1 = integration_params
+    N_km, bw = km_params
     with open(output_path / "output.out", "w") as out_file:
-        # %%
-        from subprocess import run
-
         if datagen:
             print("Starting data generation with Julia", file=out_file)
             run(
                 f"julia generate.jl {data_path} {N_timesteps} {dt} {R} {m} {ep0} {ep1}".split()
             )
+            # generate(path, dt, N_timesteps, R, m, ep0, ep1, seed) # Alternative to generate using python, though slower
             print("Finished data generation with Julia", file=out_file)
 
-        # generate(path, dt, N_timesteps, R, m, ep0, ep1, seed) # Alternative to generate using python, though probably slower
-
-        # %%
         if kmgen:
             print("Starting KM generation with Python", flush=True, file=out_file)
             do_km_h5(data_path, dt, N_km, bw, flip_x=True)
+            # do_km(data_path, dt, N_km, bw, flip_x=True) # if data generated with python
             print("Finished KM generation with Python", flush=True, file=out_file)
         kmc = (centers, pdf, mo1, mo2) = load_km(data_path)
 
@@ -291,7 +313,6 @@ def thing(
 
         plot_km(output_path, kmc, true_kmc, None)
 
-        # %%
         # perform minimisation with SSR Loop
         x = sp.symbols("x")
 
@@ -302,18 +323,20 @@ def thing(
             x, kmc, sfp
         )
 
-        # %%
+        # print out the different choices for drift
         for v, c in zip(drift_vals, drift_coeffs):
             print(f"{v:.3e} :", c @ sympy_drift_lib, file=out_file)
         print(file=out_file)
-        chosen = -3  ####
+        chosen = -3  #### HARD CODED FOR NOW ####
         chosen_drift_coeff = drift_coeffs[chosen]
         sympy_drift = chosen_drift_coeff @ sympy_drift_lib
         func_drift = sp.lambdify(x, sympy_drift)
+
+        # print out the different choices for diffusion
         for v, c in zip(diffusion_vals, diffusion_coeffs):
             print(f"{v:.3e} : ", sp.sqrt(2 * c @ sympy_diffusion_lib), file=out_file)
         print(file=out_file)
-        chosen = -2  ####
+        chosen = -2  #### HARD CODED FOR NOW ####
         chosen_diffusion_coeffs = diffusion_coeffs[chosen]
         sympy_diffusion = chosen_diffusion_coeffs @ sympy_diffusion_lib
         func_diffusion = sp.lambdify(x, sympy_diffusion)
@@ -321,9 +344,11 @@ def thing(
         found_drift = func_drift(centers)
         if np.ndim(found_drift) == 0:
             found_drift = np.full_like(centers, found_drift)
+
         found_diffusion = func_diffusion(centers)
         if np.ndim(found_diffusion) == 0:
             found_diffusion = np.full_like(centers, found_diffusion)
+
         found_pdf = sfp.solve(found_drift, found_diffusion)
         found_pdf /= np.sum(found_pdf * (centers[1] - centers[0]))
         found_kmc = (centers, found_pdf, found_drift, found_diffusion)
@@ -335,23 +360,7 @@ def thing(
         # plot found pdf / drift / diffusion on top of data
         plot_km(output_path, kmc, true_kmc, found_kmc)
 
-        # %%
-        def get_trajectory_simple(N: int, x0, dt, drift_func, diffusion_func, rng=None):
-            if rng is None:
-                rng = np.random.default_rng()
-            time = np.arange(N, dtype=float) * dt
-            x = np.zeros_like(time)
-            dbeta = rng.normal(0, np.sqrt(dt), int(N - 1))
-            x[0] = x0
-            for i in range(N - 1):
-                drift = drift_func(x[i])
-                diffusion = np.sqrt(2 * diffusion_func(x[i]))
-                x[i + 1] = x[i] + drift * dt + diffusion * dbeta[i]
-            return time, x
-
-        # %%
         # make and plot prediction
-
         pred_seed = time_ns()
         rng_pred = np.random.default_rng(pred_seed)
         time, true_trajectory = get_trajectory_simple(
@@ -363,7 +372,6 @@ def thing(
             int(1e7), 0.0, dt, func_drift, func_diffusion, rng_pred
         )
 
-        # %%
         fig_path_2 = output_path / "figs"
         fig_path_2.mkdir(511, True, True)
         fig, ax = plt.subplots()
@@ -376,108 +384,28 @@ def thing(
         plt.show()
 
 
-HERE = Path.cwd().parent
-print(HERE)
-model = HERE / "R0.016_m0.5_ep0m5_ep10.1/"
-model.mkdir(511, True, True)
+if __name__ == "__main__":
+    HERE = Path.cwd().parent
+    print(HERE)
+    model = HERE / "example_run/"
+    model.mkdir(511, True, True)
 
-path = model
-fig_path = model
-dt = 1e-3
-N_timesteps = int(1e9)
-R = 0.016
-m = 0.5
-ep0 = 1e-5
-ep1 = 0.1
-seed = time_ns()
-N_km = 101
-bw = 2e-3
+    path = model
+    fig_path = model
+    dt = 1e-3
+    N_timesteps = int(1e9)
+    R = 0.016
+    m = 0.5
+    ep0 = 1e-5
+    ep1 = 0.1
+    N_km = 101
+    bw = 2e-3
 
-# thing(
-#     HERE / "R0.016_m0.5_ep0m5_ep10.1/",
-#     HERE / "R0.016_m0.5_ep0m5_ep10.1/",
-#     int(1e9),
-#     R,
-#     0.5,
-#     ep0,
-#     ep1,
-#     False,
-#     False,
-# )
-# thing(
-#     HERE / "R0.016_m1.1_ep0m5_ep10.1/",
-#     HERE / "R0.016_m1.1_ep0m5_ep10.1/",
-#     int(1e9),
-#     R,
-#     1.1,
-#     ep0,
-#     ep1,
-#     False,
-#     False,
-# )
-# thing(
-#     HERE / "R0.016_m0.5_ep0m5_ep10.1_8/",
-#     HERE / "R0.016_m0.5_ep0m5_ep10.1_8/",
-#     int(1e8),
-#     R,
-#     0.5,
-#     ep0,
-#     ep1,
-#     False,
-#     False,
-# )
-# thing(
-#     HERE / "R0.016_m1.1_ep0m5_ep10.1_8/",
-#     HERE / "R0.016_m1.1_ep0m5_ep10.1_8/",
-#     int(1e8),
-#     R,
-#     1.1,
-#     ep0,
-#     ep1,
-#     False,
-#     False,
-# )
-# thing(
-#     HERE / "R0.016_m0.5_ep0m5_ep10.1_7/",
-#     HERE / "R0.016_m0.5_ep0m5_ep10.1_7/",
-#     int(1e7),
-#     R,
-#     0.5,
-#     ep0,
-#     ep1,
-#     False,
-#     False,
-# )
-# thing(
-#     HERE / "R0.016_m1.1_ep0m5_ep10.1_7/",
-#     HERE / "R0.016_m1.1_ep0m5_ep10.1_7/",
-#     int(1e7),
-#     R,
-#     1.1,
-#     ep0,
-#     ep1,
-#     False,
-#     False,
-# )
-thing(
-    HERE / "R0.016_m0.5_ep0m3_ep10.1/",
-    HERE / "R0.016_m0.5_ep0m3_ep10.1/",
-    int(1e9),
-    R,
-    0.5,
-    1e-3,
-    ep1,
-    True,
-    True,
-)
-thing(
-    HERE / "R0.016_m1.1_ep0m3_ep10.1/",
-    HERE / "R0.016_m1.1_ep0m3_ep10.1/",
-    int(1e9),
-    R,
-    1.1,
-    1e-3,
-    ep1,
-    True,
-    True,
-)
+    do_regression_simple(
+        model,
+        model,
+        (N_timesteps, dt, R, m, ep0, ep1),
+        (N_km, bw),
+        True,
+        True,
+    )
