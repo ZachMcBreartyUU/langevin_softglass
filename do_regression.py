@@ -300,7 +300,21 @@ def SSR_Loop_diffusion(x_sym, kmc, sfp):
     return final_values, final_coeffs, sympy_lib
 
 
-def thing(
+def get_trajectory_simple(N: int, x0, dt, drift_func, diffusion_func, rng=None):
+    if rng is None:
+        rng = np.random.default_rng()
+    time = np.arange(N, dtype=float) * dt
+    x = np.zeros_like(time)
+    dbeta = rng.normal(0, np.sqrt(dt), int(N - 1))
+    x[0] = x0
+    for i in range(N - 1):
+        drift = drift_func(x[i])
+        diffusion = np.sqrt(2 * diffusion_func(x[i]))
+        x[i + 1] = x[i] + drift * dt + diffusion * dbeta[i]
+    return time, x
+
+
+def do_regression(
     data_path: Path,
     dt: float,
     R: float,
@@ -398,18 +412,6 @@ def thing(
     plot_km(output_path, kmc, true_kmc, found_kmc)
 
     # %%
-    def get_trajectory_simple(N: int, x0, dt, drift_func, diffusion_func, rng=None):
-        if rng is None:
-            rng = np.random.default_rng()
-        time = np.arange(N, dtype=float) * dt
-        x = np.zeros_like(time)
-        dbeta = rng.normal(0, np.sqrt(dt), int(N - 1))
-        x[0] = x0
-        for i in range(N - 1):
-            drift = drift_func(x[i])
-            diffusion = np.sqrt(2 * diffusion_func(x[i]))
-            x[i + 1] = x[i] + drift * dt + diffusion * dbeta[i]
-        return time, x
 
     # %%
     # make and plot prediction
@@ -450,37 +452,36 @@ def thing(
         A = ep1 / ep0
         switch = np.argmin(np.abs(S - (1 / A) ** 2))
         S_theory = 1 / S ** (5 / 4 + delta / 2)
-        S_theory *= S_km[switch] / S_theory[switch]
+        S_theory *= S_km[switch + 10] / S_theory[switch + 10]
 
         fig, ax = plt.subplots()
         ax.plot(S, S_theory, label=r"$S^{-5/4-\delta/2}$")
-        ax.plot(S, S_km, "--", label="Data")
+        ax.plot(S, S_km, "--", label="KM")
         ax.plot(S, S_found, "-.", label="Found")
 
         ax.set_xlabel("Size, $S$")
         ax.set_ylabel("Probability Distribution of Size, $P(S)$")
         ax.legend()
-        fig.savefig(output_path / "size_scaling.png")
-
         ax.set_xscale("log")
         ax.set_yscale("log")
-        fig.savefig(output_path / "log_size_scaling.png")
+        fig.savefig(output_path / "size_scaling.png")
 
-        # S_theory2 = 1 / (S ** (3 / 4) * (1 + A * S) ** ((1 + delta) / 2))
-        # S_theory2 *= S_km[0] / S_theory2[0]
+        S_theory2 = 1 / S ** (3 / 4)
+        S_theory2 *= S_km[0] / S_theory2[0]
 
-        # fig, ax = plt.subplots()
-        # ax.plot(S, S_theory2, "x-", label="Theory")
-        # ax.plot(S, S_km, "x-", label="KM")
-        # ax.plot(S, S_found, "x-", label="Found")
+        fig, ax = plt.subplots()
+        ax.plot(S, S_theory2, label=r"$S^{-3/4}$")
+        ax.plot(S, S_theory, label=r"$S^{-5/4-\delta/2}$")
+        ax.plot(S, S_km, "--", label="KM")
+        ax.plot(S, S_found, "-.", label="Found")
 
-        # ax.set_xlabel("Size, $S$")
-        # ax.set_ylabel("Probability Distribution of Size, $P(S)$")
-        # ax.set_xscale("log")
-        # ax.set_yscale("log")
+        ax.set_xlabel("Size, $S$")
+        ax.set_ylabel("Probability Distribution of Size, $P(S)$")
+        ax.set_xscale("log")
+        ax.set_yscale("log")
 
-        # ax.legend()
-        # fig.savefig(output_path / "size_scaling2.png")
+        ax.legend()
+        fig.savefig(output_path / "size_scaling2.png")
 
 
 # %%
@@ -495,4 +496,6 @@ if __name__ == "__main__":
     ep0 = float(sys.argv[5])
     ep1 = float(sys.argv[6])
 
-    thing(path, dt, R, m, ep0, ep1, True, pred_seed=int((dt + R + m + ep0 + ep1) * 1e7))
+    do_regression(
+        path, dt, R, m, ep0, ep1, True, pred_seed=int((dt + R + m + ep0 + ep1) * 1e7)
+    )
