@@ -2,13 +2,18 @@ from time import time_ns
 from pathlib import Path
 
 import numpy as np
+
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 from mpl_toolkits.axes_grid1.inset_locator import inset_axes
+
 import sympy as sp
 from scipy.optimize import minimize
 
 from generate import load_km
 from utils import SteadyFP
+
+mpl.rcParams["font.size"] = 15
 
 
 def plot_km(path, kmc, true_kmc=None, found_kmc=None):
@@ -24,16 +29,16 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None):
         ax_mo1.plot(T_centers, T_mo1, label="True")
         ax_mo2.plot(T_centers, T_mo2, label="True")
 
-    ax_pdf.plot(centers, pdf, label="KM")
-    ax_mo1.plot(centers, mo1, label="KM")
-    ax_mo2.plot(centers, mo2, label="KM")
+    ax_pdf.plot(centers, pdf, "--", label="KM")
+    ax_mo1.plot(centers, mo1, "--", label="KM")
+    ax_mo2.plot(centers, mo2, "--", label="KM")
 
     if found_kmc is not None:
         suffix += "_found"
         F_centers, F_pdf, F_mo1, F_mo2 = found_kmc
-        ax_pdf.plot(F_centers, F_pdf, label="Found")
-        ax_mo1.plot(F_centers, F_mo1, label="Found")
-        ax_mo2.plot(F_centers, F_mo2, label="Found")
+        ax_pdf.plot(F_centers, F_pdf, "-.", label="Found")
+        ax_mo1.plot(F_centers, F_mo1, "-.", label="Found")
+        ax_mo2.plot(F_centers, F_mo2, "-.", label="Found")
 
     if found_kmc is not None or true_kmc is not None:
         ax_pdf.legend()
@@ -42,16 +47,20 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None):
 
     ax_pdf.set_xlabel("$x$")
     ax_pdf.set_ylabel("$PDF(x)$")
+    fig_pdf.tight_layout()
     fig_pdf.savefig(path / f"pdf{suffix}.png")
     ax_pdf.set_yscale("log")
+    fig_pdf.tight_layout()
     fig_pdf.savefig(path / f"pdf_log{suffix}.png")
 
     ax_mo1.set_xlabel("$x$")
     ax_mo1.set_ylabel("$m^{(1)}(x)$")
+    fig_mo1.tight_layout()
     fig_mo1.savefig(path / f"moment1{suffix}.png")
 
     ax_mo2.set_xlabel("$x$")
     ax_mo2.set_ylabel("$m^{(2)}(x)$")
+    fig_mo2.tight_layout()
     fig_mo2.savefig(path / f"moment2{suffix}.png")
     # set min max of the y axis to be the 'true' dataset only
     if true_kmc is not None:
@@ -66,7 +75,8 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None):
         true_max_mo2 = np.max(T_mo2)
         range_2 = true_max_mo2 - true_min_mo2
         ax_mo2.set_ylim(true_min_mo2 - range_2 / 8, true_max_mo2 + range_2 / 8)
-
+        fig_mo1.tight_layout()
+        fig_mo2.tight_layout()
         fig_mo1.savefig(path / f"moment1_zoom_true{suffix}.png")
         fig_mo2.savefig(path / f"moment2_zoom_true{suffix}.png")
 
@@ -78,13 +88,13 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None):
         ax_mo1_inset.plot(T_centers, T_mo1)
         ax_mo2_inset.plot(T_centers[T_centers > 1e-10], T_mo2[T_centers > 1e-10])
 
-    ax_mo1_inset.plot(centers, mo1)
-    ax_mo2_inset.plot(centers[centers > 1e-10], mo2[centers > 1e-10])
+    ax_mo1_inset.plot(centers, mo1, "--")
+    ax_mo2_inset.plot(centers[centers > 1e-10], mo2[centers > 1e-10], "--")
 
     if found_kmc is not None:
         F_centers, F_pdf, F_mo1, F_mo2 = found_kmc
-        ax_mo1_inset.plot(F_centers, F_mo1)
-        ax_mo2_inset.plot(F_centers[F_centers > 1e-10], F_mo2[F_centers > 1e-10])
+        ax_mo1_inset.plot(F_centers, F_mo1, "-.")
+        ax_mo2_inset.plot(F_centers[F_centers > 1e-10], F_mo2[F_centers > 1e-10], "-.")
 
     lim = np.max(mo1[(centers > 0) * (centers < 1.4)]) * 1.2
     mask = np.nonzero((mo1 > -lim) * (mo1 < lim))[0]
@@ -92,7 +102,8 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None):
     ax_mo1_inset.set_xlim(centers[mask[0]], centers[mask[-1]])
     ax_mo2_inset.set_yscale("log")
     ax_mo2_inset.set_xscale("log")
-
+    fig_mo1.tight_layout()
+    fig_mo2.tight_layout()
     fig_mo1.savefig(path / f"moment1{suffix}_inset.png")
     fig_mo2.savefig(path / f"moment2{suffix}_inset.png")
 
@@ -326,7 +337,8 @@ def do_regression(
 ):
     """load: if able, load the saved SSR results"""
     data_path.mkdir(511, True, True)
-    output_path = data_path / "figs"
+    folder_name = data_path.name
+    output_path = data_path / folder_name
     output_path.mkdir(511, True, True)
     kmc = (centers, pdf, mo1, mo2) = load_km(data_path)
 
@@ -412,31 +424,31 @@ def do_regression(
     plot_km(output_path, kmc, true_kmc, found_kmc)
 
     # %%
-
-    # %%
     # make and plot prediction
 
-    # # pred_seed = time_ns()
-    # rng_pred = np.random.default_rng(pred_seed)
-    # time, true_trajectory = get_trajectory_simple(
-    #     int(1e7), 0.0, dt, true_drift_func, true_diffu_func, rng_pred
-    # )
-    # ### reset the rng
-    # rng_pred = np.random.default_rng(pred_seed)
-    # time, found_trajectory = get_trajectory_simple(
-    #     int(1e7), 0.0, dt, func_drift, func_diffusion, rng_pred
-    # )
+    # pred_seed = time_ns()
+    rng_pred = np.random.default_rng(pred_seed)
+    time, true_trajectory = get_trajectory_simple(
+        int(1e7), 0.0, dt, true_drift_func, true_diffu_func, rng_pred
+    )
+    ### reset the rng
+    rng_pred = np.random.default_rng(pred_seed)
+    time, found_trajectory = get_trajectory_simple(
+        int(1e7), 0.0, dt, func_drift, func_diffusion, rng_pred
+    )
 
-    # # %%
-    # fig, ax = plt.subplots()
-    # ax.plot(time[::10], true_trajectory[::10], alpha=1.0, label="True")
-    # ax.plot(time[::10], found_trajectory[::10], alpha=0.7, label="Prediction")
-    # ax.set_xlabel("Time, $t$")
-    # ax.set_ylabel("Trajectory, $x(t)$")
-    # ax.legend()
-
-    # fig.savefig(output_path / "prediction.png")
-    # plt.show()
+    # %%
+    fig, ax = plt.subplots()
+    ax.plot(time[::10], true_trajectory[::10], alpha=1.0, label="True")
+    # ax.scatter(time[::10000], true_trajectory[::10000], marker="x")
+    ax.plot(time[::10], found_trajectory[::10], alpha=0.7, label="Prediction")
+    # ax.scatter(time[5000::10000], found_trajectory[5000::10000], marker="+")
+    ax.set_xlabel("Time, $t$")
+    ax.set_ylabel("Trajectory, $x(t)$")
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(output_path / "prediction.png")
+    plt.show()
 
     ### Calc P(S) = P(x^4) = P(x) / 4x^3 ###
     ### Compare to theory P(S) ~ 1/S^{5/4 + d/2} ; d = R / ep1 ###
@@ -464,6 +476,7 @@ def do_regression(
         ax.legend()
         ax.set_xscale("log")
         ax.set_yscale("log")
+        fig.tight_layout()
         fig.savefig(output_path / "size_scaling.png")
 
         S_theory2 = 1 / S ** (3 / 4)
@@ -481,6 +494,7 @@ def do_regression(
         ax.set_yscale("log")
 
         ax.legend()
+        fig.tight_layout()
         fig.savefig(output_path / "size_scaling2.png")
 
 

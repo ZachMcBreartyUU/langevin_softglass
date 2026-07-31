@@ -1,5 +1,6 @@
 import numpy as np
 from pathlib import Path
+import matplotlib.pyplot as plt
 
 from jitcsde import jitcsde, y
 import symengine
@@ -58,6 +59,20 @@ def do_km_h5(path: Path, dt, N_km=100, bw=None, flip_x=False):
     mo2 /= dt
 
     np.savez(path / "kmc.npz", centers=centers, pdf=pdf, mo1=mo1, mo2=mo2)
+
+
+def do_run_plot_h5(path, dt, skip=1000):
+    with h5py.File(path / "run.h5") as f:
+        x = np.asarray(f["x"])[::skip]
+    t = np.arange(len(x)) * dt * skip
+    plt.rcParams["font.size"] = 15
+    fig, ax = plt.subplots()
+    ax.plot(t, x)
+    ax.set_xlabel("$t$")
+    ax.set_ylabel("$x$")
+    fig.tight_layout()
+    (path / path.name).mkdir(511, True, True)
+    fig.savefig(path / path.name / f"run_{skip}.png")
 
 
 def load_km(path: Path):

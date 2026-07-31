@@ -6,6 +6,7 @@
 #SBATCH --out=/scratch/seismology/zach/paper1/dgen-%j.out
 #SBATCH --error=/scratch/seismology/zach/paper1/dgen-%j.err
 #SBATCH --job-name "LR datagen"
+#SBATCH --exclusive
 
 module purge
-julia /eejit/home/zach/langevin_softglass/generate.jl "$@"
+/usr/bin/time -v julia /eejit/home/zach/langevin_softglass/generate.jl "$@"

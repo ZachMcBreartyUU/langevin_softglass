@@ -6,6 +6,8 @@
 #SBATCH --out=/scratch/seismology/zach/paper1/splitkmgen-%j.out
 #SBATCH --error=/scratch/seismology/zach/paper1/splitkmgen-%j.err
 #SBATCH --job-name "LR Split KM gen"
-#SBATCH --mem=75G                                                                
+# SBATCH --mem=150G
+#SBATCH --exclusive
+
 module purge                                                                                             
 /usr/bin/time -v ~/miniconda3/envs/langevin/bin/python do_split_km_h5.py "$@"
