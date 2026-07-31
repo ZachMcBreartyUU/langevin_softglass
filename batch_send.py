@@ -11,24 +11,15 @@ from pathlib import Path
 scratch = Path("/scratch/seismology/zach/paper1_data")
 scratch.mkdir(511, True, True)
 runs = [
-    # ["default", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.1],
-    # ["highernoise", int(1e9), 1e-3, 0.016, 1.1, 1e-3, 0.1],
-    # ["lowernoise", int(1e9), 1e-3, 0.016, 1.1, 1e-7, 0.1],
-    # ["lowerstress", int(1e9), 1e-3, 0.016, 0.8, 1e-5, 0.1],
-    # ["loweststress", int(1e9), 1e-3, 0.016, 0.5, 1e-5, 0.1],
-    # ["highercorrelation", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.5],
-    # ["lowercorrelation", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.01],
-    # ["lowestcorrelation", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.0],
-    # ["lowestallowedcorrelation", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.032],  # ep1 = 2R
-    [
-        "lowestallowedcorrelation_more",
-        int(5e9),
-        1e-3,
-        0.016,
-        1.1,
-        1e-5,
-        0.032,
-    ],  # ep1 = 2R
+    ["default", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.1],
+    ["highernoise", int(1e9), 1e-3, 0.016, 1.1, 1e-3, 0.1],
+    ["lowernoise", int(1e9), 1e-3, 0.016, 1.1, 1e-7, 0.1],
+    ["lowerstress", int(1e9), 1e-3, 0.016, 0.8, 1e-5, 0.1],
+    ["loweststress", int(1e9), 1e-3, 0.016, 0.5, 1e-5, 0.1],
+    ["highercorrelation", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.5],
+    ["lowercorrelation", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.01],
+    ["lowestcorrelation", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.0],
+    ["lowestallowedcorrelation", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.032],  # ep1 = 2R
 ]
 
 # import numpy as np
