@@ -452,7 +452,7 @@ def do_regression(
     # %%
     fig, ax = plt.subplots()
     ax.plot(time[::10], true_trajectory[::10], label="True")
-    ax.plot()  # shifts colour palette
+    ax.plot([])  # shifts colour palette
     ax.plot(
         time[::10],
         found_trajectory[::10]
