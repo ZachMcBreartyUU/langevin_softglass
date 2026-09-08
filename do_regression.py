@@ -479,52 +479,53 @@ def do_regression(
 
     # %%
 
-    ### Calc P(S) = P(x^4) = P(x) / 4x^3 ###
-    ### Compare to theory P(S) ~ 1/S^{5/4 + d/2} ; d = R / ep1 ###
-    if ep1 == 0:
-        print("ep1 = 0, skipping size scaling law")
-    else:
-        mask = centers > 1e-10
-        S = centers[mask] ** 4
-        S_km = pdf[mask] / (4 * centers[mask] ** 3)
-        S_found = found_pdf[mask] / (4 * centers[mask] ** 3)
+    ### NEEDS COMPLETE REWRITE ###
+    # ### Calc P(S) = P(x^4) = P(x) / 4x^3 ###
+    # ### Compare to theory P(S) ~ 1/S^{5/4 + d/2} ; d = R / ep1 ###
+    # if ep1 == 0:
+    #     print("ep1 = 0, skipping size scaling law")
+    # else:
+    #     mask = centers > 1e-10
+    #     S = centers[mask] ** 4
+    #     S_km = pdf[mask] / (4 * centers[mask] ** 3)
+    #     S_found = found_pdf[mask] / (4 * centers[mask] ** 3)
 
-        delta = R / ep1
-        A = ep1 / ep0
-        switch = np.argmin(np.abs(S - (1 / A) ** 2))
-        S_theory = 1 / S ** (5 / 4 + delta / 2)
-        S_theory *= S_km[switch + 10] / S_theory[switch + 10]
+    #     delta = R / ep1
+    #     A = ep1 / ep0
+    #     switch = np.argmin(np.abs(S - (1 / A) ** 2))
+    #     S_theory = 1 / S ** (5 / 4 + delta / 2)
+    #     S_theory *= S_km[switch + 10] / S_theory[switch + 10]
 
-        fig, ax = plt.subplots()
-        ax.plot(S, S_theory, label=r"$S^{-5/4-\delta/2}$")
-        ax.plot(S, S_km, "--", label="Data")
-        ax.plot(S, S_found, "-.", label="Found")
+    #     fig, ax = plt.subplots()
+    #     ax.plot(S, S_theory, label=r"$S^{-5/4-\delta/2}$")
+    #     ax.plot(S, S_km, "--", label="Data")
+    #     ax.plot(S, S_found, "-.", label="Found")
 
-        ax.set_xlabel("Size, $S$")
-        ax.set_ylabel("Probability Distribution of Size, $P(S)$")
-        ax.legend()
-        ax.set_xscale("log")
-        ax.set_yscale("log")
-        fig.tight_layout()
-        fig.savefig(output_path / "size_scaling.png")
+    #     ax.set_xlabel("Size, $S$")
+    #     ax.set_ylabel("Probability Distribution of Size, $P(S)$")
+    #     ax.legend()
+    #     ax.set_xscale("log")
+    #     ax.set_yscale("log")
+    #     fig.tight_layout()
+    #     fig.savefig(output_path / "size_scaling.png")
 
-        S_theory2 = 1 / S ** (3 / 4)
-        S_theory2 *= S_km[0] / S_theory2[0]
+    #     S_theory2 = 1 / S ** (3 / 4)
+    #     S_theory2 *= S_km[0] / S_theory2[0]
 
-        fig, ax = plt.subplots()
-        ax.plot(S, S_theory2, label=r"$S^{-3/4}$")
-        ax.plot(S, S_theory, label=r"$S^{-5/4-\delta/2}$")
-        ax.plot(S, S_km, "--", label="Data")
-        ax.plot(S, S_found, "-.", label="Found")
+    #     fig, ax = plt.subplots()
+    #     ax.plot(S, S_theory2, label=r"$S^{-3/4}$")
+    #     ax.plot(S, S_theory, label=r"$S^{-5/4-\delta/2}$")
+    #     ax.plot(S, S_km, "--", label="Data")
+    #     ax.plot(S, S_found, "-.", label="Found")
 
-        ax.set_xlabel("Size, $S$")
-        ax.set_ylabel("Probability Distribution of Size, $P(S)$")
-        ax.set_xscale("log")
-        ax.set_yscale("log")
+    #     ax.set_xlabel("Size, $S$")
+    #     ax.set_ylabel("Probability Distribution of Size, $P(S)$")
+    #     ax.set_xscale("log")
+    #     ax.set_yscale("log")
 
-        ax.legend()
-        fig.tight_layout()
-        fig.savefig(output_path / "size_scaling2.png")
+    #     ax.legend()
+    #     fig.tight_layout()
+    #     fig.savefig(output_path / "size_scaling2.png")
 
 
 # %%
