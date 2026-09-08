@@ -10,13 +10,13 @@ from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 import sympy as sp
 from scipy.optimize import minimize
 
-from generate import load_km
+from generate import load_km, load_km_err
 from utils import SteadyFP
 
 mpl.rcParams["font.size"] = 15
 
 
-def plot_km(path, kmc, true_kmc=None, found_kmc=None):
+def plot_km(path, kmc, true_kmc=None, found_kmc=None, kmc_err=None, found_kmc_err=None):
     suffix = ""
     centers, pdf, mo1, mo2 = kmc
     fig_pdf, ax_pdf = plt.subplots()
@@ -29,16 +29,30 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None):
         ax_mo1.plot(T_centers, T_mo1, label="True")
         ax_mo2.plot(T_centers, T_mo2, label="True")
 
-    ax_pdf.plot(centers, pdf, "--", label="Data")
-    ax_mo1.plot(centers, mo1, "--", label="Data")
-    ax_mo2.plot(centers, mo2, "--", label="Data")
+    if kmc_err is not None:
+        suffix += "_kmcerr"
+        pdf_err, mo1_err, mo2_err = kmc_err
+        ax_pdf.errorbar(centers, pdf, pdf_err, fmt="--", label="Data")
+        ax_mo1.errorbar(centers, mo1, mo1_err, fmt="--", label="Data")
+        ax_mo2.errorbar(centers, mo2, mo2_err, fmt="--", label="Data")
+    else:
+        ax_pdf.plot(centers, pdf, "--", label="Data")
+        ax_mo1.plot(centers, mo1, "--", label="Data")
+        ax_mo2.plot(centers, mo2, "--", label="Data")
 
     if found_kmc is not None:
         suffix += "_found"
         F_centers, F_pdf, F_mo1, F_mo2 = found_kmc
-        ax_pdf.plot(F_centers, F_pdf, "-.", label="Found")
-        ax_mo1.plot(F_centers, F_mo1, "-.", label="Found")
-        ax_mo2.plot(F_centers, F_mo2, "-.", label="Found")
+        if found_kmc_err is not None:
+            suffix += "err"
+            F_pdf_err, F_mo1_err, F_mo2_err = found_kmc_err
+            ax_pdf.errorbar(centers, F_pdf, F_pdf_err, fmt="--", label="Found")
+            ax_mo1.errorbar(centers, F_mo1, F_mo1_err, fmt="--", label="Found")
+            ax_mo2.errorbar(centers, F_mo2, F_mo2_err, fmt="--", label="Found")
+        else:
+            ax_pdf.plot(F_centers, F_pdf, "-.", label="Found")
+            ax_mo1.plot(F_centers, F_mo1, "-.", label="Found")
+            ax_mo2.plot(F_centers, F_mo2, "-.", label="Found")
 
     if found_kmc is not None or true_kmc is not None:
         ax_pdf.legend()
@@ -80,21 +94,47 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None):
         fig_mo1.savefig(path / f"moment1_zoom_true{suffix}.png")
         fig_mo2.savefig(path / f"moment2_zoom_true{suffix}.png")
 
-    ax_mo1_inset = inset_axes(ax_mo1, width="50%", height="40%", loc="upper right")
-    ax_mo2_inset = inset_axes(ax_mo2, width="40%", height="40%", loc="upper center")
+    ax_mo1_inset: plt.Axes = inset_axes(
+        ax_mo1, width="50%", height="40%", loc="upper right"
+    )
+    ax_mo2_inset: plt.Axes = inset_axes(
+        ax_mo2, width="40%", height="40%", loc="upper center"
+    )
 
     if true_kmc is not None:
         T_centers, T_pdf, T_mo1, T_mo2 = true_kmc
         ax_mo1_inset.plot(T_centers, T_mo1)
         ax_mo2_inset.plot(T_centers[T_centers > 1e-10], T_mo2[T_centers > 1e-10])
 
-    ax_mo1_inset.plot(centers, mo1, "--")
-    ax_mo2_inset.plot(centers[centers > 1e-10], mo2[centers > 1e-10], "--")
+    if kmc_err is not None:
+        pdf_err, mo1_err, mo2_err = kmc_err
+        ax_mo1_inset.errorbar(centers, mo1, mo1_err, fmt="--")
+        ax_mo2_inset.errorbar(
+            centers[centers > 1e-10],
+            mo2[centers > 1e-10],
+            mo2_err[centers > 1e-10],
+            fmt="--",
+        )
+    else:
+        ax_mo1_inset.plot(centers, mo1, "--")
+        ax_mo2_inset.plot(centers[centers > 1e-10], mo2[centers > 1e-10], "--")
 
     if found_kmc is not None:
         F_centers, F_pdf, F_mo1, F_mo2 = found_kmc
-        ax_mo1_inset.plot(F_centers, F_mo1, "-.")
-        ax_mo2_inset.plot(F_centers[F_centers > 1e-10], F_mo2[F_centers > 1e-10], "-.")
+        if found_kmc_err is not None:
+            F_pdf_err, F_mo1_err, F_mo2_err = found_kmc_err
+            ax_mo1_inset.errorbar(F_centers, F_mo1, F_mo1_err, fmt="-.")
+            ax_mo2_inset.errorbar(
+                F_centers[F_centers > 1e-10],
+                F_mo2[F_centers > 1e-10],
+                F_mo2[F_centers > 1e-10],
+                fmt="-.",
+            )
+        else:
+            ax_mo1_inset.plot(F_centers, F_mo1, "-.")
+            ax_mo2_inset.plot(
+                F_centers[F_centers > 1e-10], F_mo2[F_centers > 1e-10], "-."
+            )
 
     lim = np.max(mo1[(centers > 0) * (centers < 1.4)]) * 1.2
     mask = np.nonzero((mo1 > -lim) * (mo1 < lim))[0]
@@ -341,6 +381,7 @@ def do_regression(
     output_path = data_path / folder_name
     output_path.mkdir(511, True, True)
     kmc = (centers, pdf, mo1, mo2) = load_km(data_path)
+    kmc_err = load_km_err(data_path)
 
     sfp = SteadyFP(len(centers), centers[1] - centers[0])
 
@@ -353,7 +394,9 @@ def do_regression(
     T_pdf /= np.sum(T_pdf * (centers[1] - centers[0]))
     true_kmc = centers, T_pdf, T_mo1, T_mo2
 
-    plot_km(output_path, kmc, true_kmc, None)
+    plot_km(
+        output_path, kmc, true_kmc, found_kmc=None, kmc_err=kmc_err, found_kmc_err=None
+    )
 
     # %%
     # perform minimisation with SSR Loop
@@ -421,7 +464,7 @@ def do_regression(
     print(sp.sqrt(ep0 + ep1 * x**2))
 
     # plot found pdf / drift / diffusion on top of data
-    plot_km(output_path, kmc, true_kmc, found_kmc)
+    plot_km(output_path, kmc, true_kmc, found_kmc, kmc_err, found_kmc_err=None)
 
     # %%
     # make and plot prediction

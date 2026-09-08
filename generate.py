@@ -8,6 +8,8 @@ import h5py
 
 from kramersmoyal import km
 
+from kmc_given_dx import km_given_dx
+
 
 def generate(path: Path, dt, N_timesteps, R, m, ep0, ep1, seed=None):
 
@@ -59,6 +61,48 @@ def do_km_h5(path: Path, dt, N_km=100, bw=None, flip_x=False):
     mo2 /= dt
 
     np.savez(path / "kmc.npz", centers=centers, pdf=pdf, mo1=mo1, mo2=mo2)
+    return centers, pdf, mo1, mo2
+
+
+def do_km_h5_err(
+    path: Path, dt, centers, bw=None, flip_x=False, M=15, N=10**8, rng=None
+):
+    if rng is None:
+        rng = np.random.default_rng()
+    dcenter = centers[1] - centers[0]
+    bins = centers - dcenter / 2
+    bins = np.append(bins, bins[-1] + dcenter)
+    with h5py.File(path / "run.h5") as f:
+        x = np.asarray(f["x"])
+    dx = np.diff(x)
+    x = x[:-1]
+    if flip_x:
+        x = np.append(x, -x)
+        dx = np.append(dx, -dx)
+    pdfs = []
+    mo1s = []
+    mo2s = []
+    for _ in range(M):
+        subset_mask = rng.choice(len(x), size=N)
+        (pdf, mo1, mo2), (centers,) = km_given_dx(x[subset_mask], dx[subset_mask], bins=bins, powers=2, bw=bw)  # type: ignore
+        dcenters = centers[1] - centers[0]
+        pdf /= np.sum(pdf * dcenters)
+        mo1 /= dt
+        mo2 /= dt
+        pdfs.append(pdf)
+        mo1s.append(mo1)
+        mo2s.append(mo2)
+    pdf_err = np.std(pdfs, axis=0)
+    mo1_err = np.std(mo1s, axis=0)
+    mo2_err = np.std(mo2s, axis=0)
+    np.savez(
+        path / "kmc_err.npz",
+        centers=centers,
+        pdf_err=pdf_err,
+        mo1_err=mo1_err,
+        mo2_err=mo2_err,
+    )
+    return centers, pdf_err, mo1_err, mo2_err
 
 
 def do_run_plot_h5(path, dt, skip=1000):
@@ -82,3 +126,11 @@ def load_km(path: Path):
         mo1 = f["mo1"]
         mo2 = f["mo2"]
     return centers, pdf, mo1, mo2
+
+
+def load_km_err(path: Path):
+    with np.load(path / "kmc_err.npz") as f:
+        pdf_err = f["pdf_err"]
+        mo1_err = f["mo1_err"]
+        mo2_err = f["mo2_err"]
+    return pdf_err, mo1_err, mo2_err

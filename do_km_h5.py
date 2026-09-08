@@ -1,7 +1,7 @@
 import sys
 from pathlib import Path
 
-from generate import do_km_h5, do_run_plot_h5
+from generate import do_km_h5, do_km_h5_err, do_run_plot_h5
 
 args = sys.argv
 print(args)
@@ -11,7 +11,9 @@ Nkm = int(args[3])
 bw = float(args[4])
 flip = args[5] in ["true", "True", True]
 
-do_km_h5(path, dt, Nkm, bw, flip)
+centers, *_ = do_km_h5(path, dt, Nkm, bw, flip)
 print("DONE KM", flush=True)
+do_km_h5_err(path, dt, centers, bw, flip, M=15, N=10**8)
+print("DONE KM ERR", flush=True)
 # do_run_plot_h5(path, dt)
 # print("DONE RUN")
