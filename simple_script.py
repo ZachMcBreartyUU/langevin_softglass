@@ -29,9 +29,9 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None):
         ax_mo1.plot(T_centers, T_mo1, label="True")
         ax_mo2.plot(T_centers, T_mo2, label="True")
 
-    ax_pdf.plot(centers, pdf, label="KM")
-    ax_mo1.plot(centers, mo1, label="KM")
-    ax_mo2.plot(centers, mo2, label="KM")
+    ax_pdf.plot(centers, pdf, label="Data")
+    ax_mo1.plot(centers, mo1, label="Data")
+    ax_mo2.plot(centers, mo2, label="Data")
 
     if found_kmc is not None:
         suffix += "_found"

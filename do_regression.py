@@ -29,9 +29,9 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None):
         ax_mo1.plot(T_centers, T_mo1, label="True")
         ax_mo2.plot(T_centers, T_mo2, label="True")
 
-    ax_pdf.plot(centers, pdf, "--", label="KM")
-    ax_mo1.plot(centers, mo1, "--", label="KM")
-    ax_mo2.plot(centers, mo2, "--", label="KM")
+    ax_pdf.plot(centers, pdf, "--", label="Data")
+    ax_mo1.plot(centers, mo1, "--", label="Data")
+    ax_mo2.plot(centers, mo2, "--", label="Data")
 
     if found_kmc is not None:
         suffix += "_found"
@@ -440,15 +440,44 @@ def do_regression(
     # %%
     fig, ax = plt.subplots()
     ax.plot(time[::10], true_trajectory[::10], alpha=1.0, label="True")
-    # ax.scatter(time[::10000], true_trajectory[::10000], marker="x")
+    ax.plot()  # shifts colour palette
     ax.plot(time[::10], found_trajectory[::10], alpha=0.7, label="Prediction")
-    # ax.scatter(time[5000::10000], found_trajectory[5000::10000], marker="+")
     ax.set_xlabel("Time, $t$")
     ax.set_ylabel("Trajectory, $x(t)$")
     ax.legend()
     fig.tight_layout()
     fig.savefig(output_path / "prediction.png")
     plt.show()
+
+    # %%
+    fig, ax = plt.subplots()
+    ax.plot(time[::10], true_trajectory[::10], label="True")
+    ax.plot()  # shifts colour palette
+    ax.plot(
+        time[::10],
+        found_trajectory[::10]
+        - np.min(found_trajectory[::10])
+        + np.max(true_trajectory[::10]),
+        label="Prediction",
+    )
+    ax.set_xlabel("Time, $t$")
+    ax.set_ylabel("Trajectory, $x(t)$")
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(output_path / "prediction_offset.png")
+    plt.show()
+
+    # %%
+    fig, ax = plt.subplots()
+    ax.plot(true_trajectory, found_trajectory)
+    ax.set_xlabel("Data Trajectory, $x(t)$")
+    ax.set_ylabel(r"Predicted Trajectory, $\tilde{x}(t)$")
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(output_path / "prediction_scatter.png")
+    plt.show()
+
+    # %%
 
     ### Calc P(S) = P(x^4) = P(x) / 4x^3 ###
     ### Compare to theory P(S) ~ 1/S^{5/4 + d/2} ; d = R / ep1 ###
@@ -468,7 +497,7 @@ def do_regression(
 
         fig, ax = plt.subplots()
         ax.plot(S, S_theory, label=r"$S^{-5/4-\delta/2}$")
-        ax.plot(S, S_km, "--", label="KM")
+        ax.plot(S, S_km, "--", label="Data")
         ax.plot(S, S_found, "-.", label="Found")
 
         ax.set_xlabel("Size, $S$")
@@ -485,7 +514,7 @@ def do_regression(
         fig, ax = plt.subplots()
         ax.plot(S, S_theory2, label=r"$S^{-3/4}$")
         ax.plot(S, S_theory, label=r"$S^{-5/4-\delta/2}$")
-        ax.plot(S, S_km, "--", label="KM")
+        ax.plot(S, S_km, "--", label="Data")
         ax.plot(S, S_found, "-.", label="Found")
 
         ax.set_xlabel("Size, $S$")
