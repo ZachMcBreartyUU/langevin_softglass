@@ -80,11 +80,11 @@ for r in runs:
 
     # analyse_and_plot(scratch / r[0], *r[3:])
 
-    run(f"sbatch do_km_h5.sbatch {scratch/r[0]} {r[2]} {101} {2e-3} {True}".split())
+    # run(f"sbatch do_km_h5.sbatch {scratch/r[0]} {r[2]} {101} {2e-3} {True}".split())
 
-    # run(
-    #     f"sbatch do_regression.sbatch {scratch/r[0]} {r[2]} {r[3]} {r[4]} {r[5]} {r[6]}".split()
-    # )
+    run(
+        f"sbatch do_regression.sbatch {scratch/r[0]} {r[2]} {r[3]} {r[4]} {r[5]} {r[6]}".split()
+    )
     # import numpy as np
 
     # m = r[4]

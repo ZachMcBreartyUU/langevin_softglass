@@ -11,8 +11,11 @@ Nkm = int(args[3])
 bw = float(args[4])
 flip = args[5] in ["true", "True", True]
 
-centers, *_ = do_km_h5(path, dt, Nkm, bw, flip)
-print("DONE KM", flush=True)
+# centers, *_ = do_km_h5(path, dt, Nkm, bw, flip)
+# print("DONE KM", flush=True)
+from generate import load_km
+
+centers, *_ = load_km(path)
 do_km_h5_err(path, dt, centers, bw, flip, M=15, N=10**8)
 print("DONE KM ERR", flush=True)
 # do_run_plot_h5(path, dt)
