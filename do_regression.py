@@ -28,31 +28,38 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None, kmc_err=None, found_kmc_er
         ax_pdf.plot(T_centers, T_pdf, label="True")
         ax_mo1.plot(T_centers, T_mo1, label="True")
         ax_mo2.plot(T_centers, T_mo2, label="True")
+        ax_pdf.fill_between([], [], [])
+        ax_mo1.fill_between([], [], [])
+        ax_mo2.fill_between([], [], [])
 
+    ax_pdf.plot(centers, pdf, "--", label="Data")
+    ax_mo1.plot(centers, mo1, "--", label="Data")
+    ax_mo2.plot(centers, mo2, "--", label="Data")
     if kmc_err is not None:
         suffix += "_kmcerr"
         pdf_err, mo1_err, mo2_err = kmc_err
-        ax_pdf.errorbar(centers, pdf, pdf_err, fmt="--", label="Data")
-        ax_mo1.errorbar(centers, mo1, mo1_err, fmt="--", label="Data")
-        ax_mo2.errorbar(centers, mo2, mo2_err, fmt="--", label="Data")
-    else:
-        ax_pdf.plot(centers, pdf, "--", label="Data")
-        ax_mo1.plot(centers, mo1, "--", label="Data")
-        ax_mo2.plot(centers, mo2, "--", label="Data")
+        ax_pdf.fill_between(centers, pdf - pdf_err, pdf + pdf_err, alpha=0.2)
+        ax_mo1.fill_between(centers, mo1 - mo1_err, mo1 + mo1_err, alpha=0.2)
+        ax_mo2.fill_between(centers, mo2 - mo2_err, mo2 + mo2_err, alpha=0.2)
 
     if found_kmc is not None:
         suffix += "_found"
         F_centers, F_pdf, F_mo1, F_mo2 = found_kmc
+        ax_pdf.plot(F_centers, F_pdf, "-.", label="Found")
+        ax_mo1.plot(F_centers, F_mo1, "-.", label="Found")
+        ax_mo2.plot(F_centers, F_mo2, "-.", label="Found")
         if found_kmc_err is not None:
             suffix += "err"
             F_pdf_err, F_mo1_err, F_mo2_err = found_kmc_err
-            ax_pdf.errorbar(centers, F_pdf, F_pdf_err, fmt="--", label="Found")
-            ax_mo1.errorbar(centers, F_mo1, F_mo1_err, fmt="--", label="Found")
-            ax_mo2.errorbar(centers, F_mo2, F_mo2_err, fmt="--", label="Found")
-        else:
-            ax_pdf.plot(F_centers, F_pdf, "-.", label="Found")
-            ax_mo1.plot(F_centers, F_mo1, "-.", label="Found")
-            ax_mo2.plot(F_centers, F_mo2, "-.", label="Found")
+            ax_pdf.fill_between(
+                centers, F_pdf - F_pdf_err, F_pdf + F_pdf_err, alpha=0.2
+            )
+            ax_mo1.fill_between(
+                centers, F_mo1 - F_mo1_err, F_mo1 + F_mo1_err, alpha=0.2
+            )
+            ax_mo2.fill_between(
+                centers, F_mo2 - F_mo2_err, F_mo2 + F_mo2_err, alpha=0.2
+            )
 
     if found_kmc is not None or true_kmc is not None:
         ax_pdf.legend()
@@ -105,35 +112,35 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None, kmc_err=None, found_kmc_er
         T_centers, T_pdf, T_mo1, T_mo2 = true_kmc
         ax_mo1_inset.plot(T_centers, T_mo1)
         ax_mo2_inset.plot(T_centers[T_centers > 1e-10], T_mo2[T_centers > 1e-10])
+        ax_mo1_inset.fill_between([], [], [])
+        ax_mo2_inset.fill_between([], [], [])
 
+    ax_mo1_inset.plot(centers, mo1, "--")
+    ax_mo2_inset.plot(centers[centers > 1e-10], mo2[centers > 1e-10], "--")
     if kmc_err is not None:
         pdf_err, mo1_err, mo2_err = kmc_err
-        ax_mo1_inset.errorbar(centers, mo1, mo1_err, fmt="--")
-        ax_mo2_inset.errorbar(
+        ax_mo1_inset.fill_between(centers, mo1 - mo1_err, mo1 + mo1_err, alpha=0.2)
+        ax_mo2_inset.fill_between(
             centers[centers > 1e-10],
-            mo2[centers > 1e-10],
-            mo2_err[centers > 1e-10],
-            fmt="--",
+            (mo2 - mo2_err)[centers > 1e-10],
+            (mo2 + mo2_err)[centers > 1e-10],
+            alpha=0.2,
         )
-    else:
-        ax_mo1_inset.plot(centers, mo1, "--")
-        ax_mo2_inset.plot(centers[centers > 1e-10], mo2[centers > 1e-10], "--")
 
     if found_kmc is not None:
         F_centers, F_pdf, F_mo1, F_mo2 = found_kmc
+        ax_mo1_inset.plot(F_centers, F_mo1, "-.")
+        ax_mo2_inset.plot(F_centers[F_centers > 1e-10], F_mo2[F_centers > 1e-10], "-.")
         if found_kmc_err is not None:
             F_pdf_err, F_mo1_err, F_mo2_err = found_kmc_err
-            ax_mo1_inset.errorbar(F_centers, F_mo1, F_mo1_err, fmt="-.")
-            ax_mo2_inset.errorbar(
-                F_centers[F_centers > 1e-10],
-                F_mo2[F_centers > 1e-10],
-                F_mo2[F_centers > 1e-10],
-                fmt="-.",
+            ax_mo1_inset.fill_between(
+                F_centers, F_mo1 - F_mo1_err, F_mo1 + F_mo1_err, alpha=0.2
             )
-        else:
-            ax_mo1_inset.plot(F_centers, F_mo1, "-.")
-            ax_mo2_inset.plot(
-                F_centers[F_centers > 1e-10], F_mo2[F_centers > 1e-10], "-."
+            ax_mo2_inset.fill_between(
+                F_centers[F_centers > 1e-10],
+                (F_mo2 - F_mo2_err)[F_centers > 1e-10],
+                (F_mo2 + F_mo2_err)[F_centers > 1e-10],
+                fmt="-.",
             )
 
     lim = np.max(mo1[(centers > 0) * (centers < 1.4)]) * 1.2
@@ -417,7 +424,9 @@ def do_regression(
             diffusion_vals=diffusion_vals,
             diffusion_coeffs=diffusion_coeffs,
         )
+        print("DONE SSR LOOPS")
     else:
+        print("Loading SSR results")
         with np.load(data_path / "SSR_results.npz") as f:
             drift_vals = f["drift_vals"]
             drift_coeffs = f["drift_coeffs"]
@@ -526,12 +535,24 @@ def do_regression(
 
     # %%
     fig, ax = plt.subplots()
-    ax.plot(true_trajectory, found_trajectory)
+    ax.plot(
+        [min(true_trajectory), max(true_trajectory)],
+        [min(true_trajectory), max(true_trajectory)],
+        label="y=x",
+        color="red",
+    )
+    ax.scatter(
+        true_trajectory[::1000],
+        found_trajectory[::1000],
+        s=plt.rcParams["lines.markersize"] ** 2 / 2,
+        marker="+",
+        alpha=0.4,
+    )
     ax.set_xlabel("Data Trajectory, $x(t)$")
     ax.set_ylabel(r"Predicted Trajectory, $\tilde{x}(t)$")
     ax.legend()
     fig.tight_layout()
-    fig.savefig(output_path / "prediction_scatter.png")
+    fig.savefig(output_path / "prediction_scatter_yx.png")
     plt.show()
 
     # %%
