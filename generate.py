@@ -84,7 +84,7 @@ def do_km_h5_err(
     mo2s = []
     for _ in range(M):
         subset_mask = rng.choice(len(x), size=N)
-        (pdf, mo1, mo2), (centers,) = km_given_dx(x[subset_mask], dx[subset_mask], bins=bins, powers=2, bw=bw)  # type: ignore
+        (pdf, mo1, mo2), (centers,) = km_given_dx(x[subset_mask], dx[subset_mask], bins=[bins], powers=2, bw=bw)  # type: ignore
         dcenters = centers[1] - centers[0]
         pdf /= np.sum(pdf * dcenters)
         mo1 /= dt

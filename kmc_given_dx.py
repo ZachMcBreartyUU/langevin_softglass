@@ -131,7 +131,7 @@ def _km(
     weights = np.prod(np.power(grads.T, powers[..., None]), axis=1)
 
     # Get weighted histogram
-    hist, edges = histogramdd(timeseries[:-1, ...], bins=bins, weights=weights, bw=bw)
+    hist, edges = histogramdd(timeseries, bins=bins, weights=weights, bw=bw)
 
     # Generate centred kernel on larger grid (fft'ed convolutions are circular)
     edges_k = [(e[1] - e[0]) * np.arange(-e.size, e.size + 1) for e in edges]
