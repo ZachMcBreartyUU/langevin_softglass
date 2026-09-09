@@ -470,20 +470,34 @@ def do_regression(
     # make and plot prediction
 
     # pred_seed = time_ns()
-    rng_pred = np.random.default_rng(pred_seed)
-    time, true_trajectory = get_trajectory_simple(
-        int(1e7), 0.0, dt, true_drift_func, true_diffu_func, rng_pred
-    )
-    ### reset the rng
-    rng_pred = np.random.default_rng(pred_seed)
-    time, found_trajectory = get_trajectory_simple(
-        int(1e7), 0.0, dt, func_drift, func_diffusion, rng_pred
-    )
+    if load and (data_path / "prediction.npz").exists():
+        print("Loading Prediction")
+        with np.load(data_path / "prediction.npz") as f:
+            time = f["time"]
+            true_trajectory = f["true_traj"]
+            found_trajectory = f["found_traj"]
+    else:
+        print("Making Prediction")
+        rng_pred = np.random.default_rng(pred_seed)
+        time, true_trajectory = get_trajectory_simple(
+            int(1e7), 0.0, dt, true_drift_func, true_diffu_func, rng_pred
+        )
+        ### reset the rng
+        rng_pred = np.random.default_rng(pred_seed)
+        time, found_trajectory = get_trajectory_simple(
+            int(1e7), 0.0, dt, func_drift, func_diffusion, rng_pred
+        )
+        np.savez(
+            data_path / "prediction.npz",
+            time=time,
+            true_traj=true_trajectory,
+            found_traj=found_trajectory,
+        )
 
     # %%
     fig, ax = plt.subplots()
     ax.plot(time[::10], true_trajectory[::10], alpha=1.0, label="True")
-    ax.plot()  # shifts colour palette
+    ax.plot([])  # shifts colour palette
     ax.plot(time[::10], found_trajectory[::10], alpha=0.7, label="Prediction")
     ax.set_xlabel("Time, $t$")
     ax.set_ylabel("Trajectory, $x(t)$")
