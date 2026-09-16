@@ -1,4 +1,3 @@
-from time import time_ns
 from pathlib import Path
 
 import numpy as np
@@ -14,8 +13,12 @@ from generate import load_km, load_km_err
 from utils import SteadyFP
 
 mpl.rcParams["font.size"] = 15
+method = "Powell"
+# method="BFGS"
+# method = "Nelder-Mead"
 
 
+# %%
 def plot_km(path, kmc, true_kmc=None, found_kmc=None, kmc_err=None, found_kmc_err=None):
     suffix = ""
     centers, pdf, mo1, mo2 = kmc
@@ -69,7 +72,7 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None, kmc_err=None, found_kmc_er
     ax_pdf.set_xlabel("$x$")
     ax_pdf.set_ylabel("$PDF(x)$")
     fig_pdf.tight_layout()
-    fig_pdf.savefig(path / f"pdf{suffix}.png")
+    # fig_pdf.savefig(path / f"pdf{suffix}.png")
     ax_pdf.set_yscale("log")
     fig_pdf.tight_layout()
     fig_pdf.savefig(path / f"pdf_log{suffix}.png")
@@ -77,12 +80,12 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None, kmc_err=None, found_kmc_er
     ax_mo1.set_xlabel("$x$")
     ax_mo1.set_ylabel("$m^{(1)}(x)$")
     fig_mo1.tight_layout()
-    fig_mo1.savefig(path / f"moment1{suffix}.png")
+    # fig_mo1.savefig(path / f"moment1{suffix}.png")
 
     ax_mo2.set_xlabel("$x$")
     ax_mo2.set_ylabel("$m^{(2)}(x)$")
     fig_mo2.tight_layout()
-    fig_mo2.savefig(path / f"moment2{suffix}.png")
+    # fig_mo2.savefig(path / f"moment2{suffix}.png")
     # set min max of the y axis to be the 'true' dataset only
     if true_kmc is not None:
         T_centers, T_pdf, T_mo1, T_mo2 = true_kmc
@@ -98,8 +101,9 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None, kmc_err=None, found_kmc_er
         ax_mo2.set_ylim(true_min_mo2 - range_2 / 8, true_max_mo2 + range_2 / 8)
         fig_mo1.tight_layout()
         fig_mo2.tight_layout()
-        fig_mo1.savefig(path / f"moment1_zoom_true{suffix}.png")
-        fig_mo2.savefig(path / f"moment2_zoom_true{suffix}.png")
+
+    fig_mo1.savefig(path / f"moment1{suffix}.png")
+    fig_mo2.savefig(path / f"moment2{suffix}.png")
 
     ax_mo1_inset: plt.Axes = inset_axes(
         ax_mo1, width="50%", height="40%", loc="upper right"
@@ -107,50 +111,57 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None, kmc_err=None, found_kmc_er
     ax_mo2_inset: plt.Axes = inset_axes(
         ax_mo2, width="40%", height="40%", loc="upper center"
     )
+    dcenters = centers[1] - centers[0]
+    inset_mask = (-dcenters * 3.1 <= centers) * (
+        centers <= +dcenters * 3.1
+    )  # centers >= 0  # * (centers <= centers[len(centers) // 2 + 10])
 
     if true_kmc is not None:
         T_centers, T_pdf, T_mo1, T_mo2 = true_kmc
         ax_mo1_inset.plot(T_centers, T_mo1)
-        ax_mo2_inset.plot(T_centers[T_centers > 1e-10], T_mo2[T_centers > 1e-10])
+        ax_mo2_inset.plot(T_centers[inset_mask], T_mo2[inset_mask])
         ax_mo1_inset.fill_between([], [], [])
         ax_mo2_inset.fill_between([], [], [])
 
     ax_mo1_inset.plot(centers, mo1, "--")
-    ax_mo2_inset.plot(centers[centers > 1e-10], mo2[centers > 1e-10], "--")
+    ax_mo2_inset.plot(centers[inset_mask], mo2[inset_mask], "--")
     if kmc_err is not None:
         pdf_err, mo1_err, mo2_err = kmc_err
         ax_mo1_inset.fill_between(centers, mo1 - mo1_err, mo1 + mo1_err, alpha=0.2)
         ax_mo2_inset.fill_between(
-            centers[centers > 1e-10],
-            (mo2 - mo2_err)[centers > 1e-10],
-            (mo2 + mo2_err)[centers > 1e-10],
+            centers[inset_mask],
+            (mo2 - mo2_err)[inset_mask],
+            (mo2 + mo2_err)[inset_mask],
             alpha=0.2,
         )
 
     if found_kmc is not None:
         F_centers, F_pdf, F_mo1, F_mo2 = found_kmc
         ax_mo1_inset.plot(F_centers, F_mo1, "-.")
-        ax_mo2_inset.plot(F_centers[F_centers > 1e-10], F_mo2[F_centers > 1e-10], "-.")
+        ax_mo2_inset.plot(F_centers[inset_mask], F_mo2[inset_mask], "-.")
         if found_kmc_err is not None:
             F_pdf_err, F_mo1_err, F_mo2_err = found_kmc_err
             ax_mo1_inset.fill_between(
                 F_centers, F_mo1 - F_mo1_err, F_mo1 + F_mo1_err, alpha=0.2
             )
             ax_mo2_inset.fill_between(
-                F_centers[F_centers > 1e-10],
-                (F_mo2 - F_mo2_err)[F_centers > 1e-10],
-                (F_mo2 + F_mo2_err)[F_centers > 1e-10],
-                fmt="-.",
+                F_centers[inset_mask],
+                (F_mo2 - F_mo2_err)[inset_mask],
+                (F_mo2 + F_mo2_err)[inset_mask],
+                alpha=0.2,
             )
 
-    lim = np.max(mo1[(centers > 0) * (centers < 1.4)]) * 1.2
-    mask = np.nonzero((mo1 > -lim) * (mo1 < lim))[0]
+    # limit for the inset is the largest peak between the +/- 1.2
+    lim = np.max(np.abs(mo1)[(centers > 0) * (centers < 1.2)]) * 1.2
+    mask = np.nonzero((mo1 > -lim) * (mo1 < lim) * (centers > -1.2) * (centers < 1.2))[
+        0
+    ]
     ax_mo1_inset.set_ylim(-lim, lim)
     ax_mo1_inset.set_xlim(centers[mask[0]], centers[mask[-1]])
     ax_mo2_inset.set_yscale("log")
-    ax_mo2_inset.set_xscale("log")
-    fig_mo1.tight_layout()
-    fig_mo2.tight_layout()
+    # ax_mo2_inset.set_xscale("log")
+    # fig_mo1.tight_layout() # This will cause warnings,
+    # fig_mo2.tight_layout() # Graph should already be tight layout from before
     fig_mo1.savefig(path / f"moment1{suffix}_inset.png")
     fig_mo2.savefig(path / f"moment2{suffix}_inset.png")
 
