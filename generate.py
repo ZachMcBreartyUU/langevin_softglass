@@ -123,15 +123,20 @@ def bootstrapping(
     pdfs = []
     mo1s = []
     mo2s = []
-    for _ in range(M):
+    print("Starting bootstrap...")
+    for i in range(M):
+        print(i, "/", M, flush=True)
         subset_mask = rng.choice(len(x), size=N)
         (pdf, mo1, mo2), _ = km_given_dx(x[subset_mask], dx[subset_mask], bins=[bins], powers=2, bw=bw)  # type: ignore
+        pdf /= np.sum(pdf * dcenters)
+        pdf[pdf < 1e-10] = 1e-10
         pdf /= np.sum(pdf * dcenters)
         mo1 /= dt
         mo2 /= dt
         pdfs.append(pdf)
         mo1s.append(mo1)
         mo2s.append(mo2)
+        del subset_mask
     pdf_mean = np.mean(pdfs, axis=0)
     mo1_mean = np.mean(mo1s, axis=0)
     mo2_mean = np.mean(mo2s, axis=0)
@@ -149,6 +154,7 @@ def bootstrapping(
         f["pdfs"] = pdfs
         f["mo1s"] = mo1s
         f["mo2s"] = mo2s
+    print(f'Saved {path / "kmc_bootstrap.h5"}')
 
 
 def do_run_plot_h5(path, dt, skip=1000):
