@@ -17,8 +17,8 @@ runs = [
     ["lowerstress", int(1e9), 1e-3, 0.016, 0.8, 1e-5, 0.1],
     ["loweststress", int(1e9), 1e-3, 0.016, 0.5, 1e-5, 0.1],
     ["highercorrelation", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.5],
-    ["lowercorrelation", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.01],
-    ["lowestcorrelation", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.0],
+    # ["lowercorrelation", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.01],  # ILLEGAL
+    # ["lowestcorrelation", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.0],  # ILLEGAL
     ["lowestallowedcorrelation", int(1e9), 1e-3, 0.016, 1.1, 1e-5, 0.032],  # ep1 = 2R
 ]
 
@@ -80,11 +80,14 @@ for r in runs:
 
     # analyse_and_plot(scratch / r[0], *r[3:])
 
-    # run(f"sbatch do_km_h5.sbatch {scratch/r[0]} {r[2]} {101} {2e-3} {True}".split())
+    # run(
+    #     f"sbatch -o {scratch/r[0] / 'datagen.out'} -e {scratch/r[0] / 'datagen.err'} do_km_h5.sbatch  {scratch/r[0]} {r[2]} {101} {2e-3} {True}".split()
+    # )
 
     run(
-        f"sbatch do_regression.sbatch {scratch/r[0]} {r[2]} {r[3]} {r[4]} {r[5]} {r[6]}".split()
+        f"sbatch -o {scratch/r[0] / 'regression.out'} -e {scratch/r[0] / 'regression.err'} do_regression.sbatch  {scratch/r[0]} {r[2]} {r[3]} {r[4]} {r[5]} {r[6]}".split()
     )
+
     # import numpy as np
 
     # m = r[4]
