@@ -137,10 +137,10 @@ def bootstrapping(
         mo1s.append(mo1)
         mo2s.append(mo2)
         del subset_mask
-    pdf_mean = np.mean(pdfs, axis=0)
+    pdf_mean = np.mean(np.log(pdfs), axis=0)
     mo1_mean = np.mean(mo1s, axis=0)
     mo2_mean = np.mean(mo2s, axis=0)
-    pdf_err = np.std(pdfs, axis=0)
+    pdf_err = np.std(np.log(pdfs), axis=0)
     mo1_err = np.std(mo1s, axis=0)
     mo2_err = np.std(mo2s, axis=0)
     with h5py.File(path / "kmc_bootstrap.h5", "w") as f:

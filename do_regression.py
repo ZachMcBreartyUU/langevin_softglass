@@ -9,7 +9,7 @@ from mpl_toolkits.axes_grid1.inset_locator import inset_axes
 import sympy as sp
 from scipy.optimize import minimize
 
-from generate import load_km, load_km_err
+from generate import load_bootstrap
 from utils import SteadyFP
 
 mpl.rcParams["font.size"] = 15
@@ -35,28 +35,30 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None, kmc_err=None, found_kmc_er
         ax_mo1.fill_between([], [], [])
         ax_mo2.fill_between([], [], [])
 
-    ax_pdf.plot(centers, pdf, "--", label="Data")
+    ax_pdf.plot(centers, np.exp(pdf), "--", label="Data")
     ax_mo1.plot(centers, mo1, "--", label="Data")
     ax_mo2.plot(centers, mo2, "--", label="Data")
     if kmc_err is not None:
         suffix += "_kmcerr"
         pdf_err, mo1_err, mo2_err = kmc_err
-        ax_pdf.fill_between(centers, pdf - pdf_err, pdf + pdf_err, alpha=0.2)
+        pdf_low = np.exp(pdf - pdf_err)
+        pdf_high = np.exp(pdf + pdf_err)
+        ax_pdf.fill_between(centers, pdf_low, pdf_high, alpha=0.2)
         ax_mo1.fill_between(centers, mo1 - mo1_err, mo1 + mo1_err, alpha=0.2)
         ax_mo2.fill_between(centers, mo2 - mo2_err, mo2 + mo2_err, alpha=0.2)
 
     if found_kmc is not None:
         suffix += "_found"
         F_centers, F_pdf, F_mo1, F_mo2 = found_kmc
-        ax_pdf.plot(F_centers, F_pdf, "-.", label="Found")
+        ax_pdf.plot(F_centers, np.exp(F_pdf), "-.", label="Found")
         ax_mo1.plot(F_centers, F_mo1, "-.", label="Found")
         ax_mo2.plot(F_centers, F_mo2, "-.", label="Found")
         if found_kmc_err is not None:
             suffix += "err"
             F_pdf_err, F_mo1_err, F_mo2_err = found_kmc_err
-            ax_pdf.fill_between(
-                centers, F_pdf - F_pdf_err, F_pdf + F_pdf_err, alpha=0.2
-            )
+            pdf_low = np.exp(F_pdf - F_pdf_err)
+            pdf_high = np.exp(F_pdf + F_pdf_err)
+            ax_pdf.fill_between(centers, pdf_low, pdf_high, alpha=0.2)
             ax_mo1.fill_between(
                 centers, F_mo1 - F_mo1_err, F_mo1 + F_mo1_err, alpha=0.2
             )
@@ -172,43 +174,47 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None, kmc_err=None, found_kmc_er
 
 
 # %%
-def drift_cost(xi, lib, kmc, sfp):
+def drift_cost(xi, lib, kmc, kmc_err, sfp):
     centers, pdf, drift, diffusion = kmc
+    pdf_err, drift_err, diffusion_err = kmc_err
+    pdf[pdf < 1e-10] = 1e-10
     trial_drift = lib @ xi
 
-    cost = np.sum(np.abs(drift - trial_drift) ** 1) / np.sum(np.abs(drift) ** 1)
+    cost = np.sum(np.abs(drift - trial_drift)) / np.sum(np.abs(drift))
 
     trial_pdf = sfp.solve(trial_drift, diffusion)
     trial_pdf[trial_pdf < 1e-10] = 1e-10
     trial_pdf /= np.sum(trial_pdf * (centers[1] - centers[0]))
 
-    cost += np.trapezoid((pdf - trial_pdf) * np.log(pdf / trial_pdf), centers)
+    cost2 = np.trapezoid((pdf - trial_pdf) * np.log(pdf / trial_pdf), centers)
+    if not np.isfinite(cost2):
+        return np.inf  # cost * 1e8
 
-    return cost
+    return cost + cost2
 
 
-def diffusion_cost(xi, lib, kmc, sfp):
+def diffusion_cost(xi, lib, kmc, kmc_err, sfp):
     centers, pdf, drift, diffusion = kmc
+    pdf_err, drift_err, diffusion_err = kmc_err
+    pdf[pdf < 1e-10] = 1e-10
     trial_diffusion = lib @ xi
+    if np.any(trial_diffusion < 0):
+        return np.inf
 
-    cost = np.sum(np.abs(diffusion - trial_diffusion) ** 1) / np.sum(
-        np.abs(diffusion) ** 1
-    )
+    cost = np.sum(np.abs(diffusion - trial_diffusion)) / np.sum(np.abs(diffusion))
 
     trial_pdf = sfp.solve(drift, trial_diffusion)
     trial_pdf[trial_pdf < 1e-10] = 1e-10
     trial_pdf /= np.sum(trial_pdf * (centers[1] - centers[0]))
 
-    cost += np.trapezoid((pdf - trial_pdf) * np.log(pdf / trial_pdf), centers)
+    cost2 = np.trapezoid((pdf - trial_pdf) * np.log(pdf / trial_pdf), centers)
+    if not np.isfinite(cost2):
+        return np.inf  # cost * 1e8
 
-    return cost
+    return cost + cost2
 
 
-method = "Powell"
-
-
-# method="BFGS"
-# method = "Nelder-Mead"
+# %%
 def make_library_drift(x_sym, centers):
     sympy_lib = []
     eval_lib = []
@@ -235,140 +241,97 @@ def make_library_diffusion(x_sym, centers):
     return sympy_lib, eval_lib
 
 
-def SSR_Loop_drift(x_sym, kmc, sfp):
-    centers, pdf, drift, diffusion = kmc
+# %%
+def _bulk_minimise(cost, x0, eval_lib, kmcs, kmc_err, sfp, method: str | None = None):
+    values = []
+    coeffs = []
+    centers, pdfs, mo1s, mo2s = kmcs
+    for i in range(len(pdfs)):
+        print(i, end="", flush=True)
+        kmc = centers, pdfs[i], mo1s[i], mo2s[i]
+        res = minimize(cost, x0, args=(eval_lib, kmc, kmc_err, sfp), method=method)
+        value = res.fun
+        coeff = res.x
+        if not res.success:
+            print("!", end="")
+            value = np.nan
+            coeff = np.full_like(coeff, np.nan)
+        else:
+            print(" ", end="")
+        values.append(value)
+        coeffs.append(coeff)
+    print("")
+    if len(values) == 0:
+        return np.inf, [np.full_like(x0, np.nan)]
+    value_mean = np.nanmean(values)
+    # coeff_mean = np.mean(coeffs, axis=0)
+    # coeff_err = np.std(coeffs, axis=0)
+    return value_mean, coeffs
+
+
+def SSR_Loop_bulk(cost, lib_func, x_sym, kmcs, kmc_err, sfp, diffusion=False):
+    START = 1 if diffusion else 0
+    centers, *_ = kmcs
     # make the library using x
-    sympy_lib, eval_lib = make_library_drift(x_sym, centers)
+    sympy_lib, eval_lib = lib_func(x_sym, centers)
     num_components = len(eval_lib)
     eval_lib = np.asarray(eval_lib).T
     active = np.arange(num_components)
     final_values = []
-    final_coeffs = []
-
-    res = minimize(
-        drift_cost,
-        np.zeros(len(active)),
-        args=(eval_lib[:, active], kmc, sfp),
-        method=method,
+    final_bulk_coeffs = []  # should all be the same length as the original library
+    # final_coeff_errs = []
+    print("Pre-SSR regression:", end=" ")
+    # value, coeff, coeff_err = _bulk_minimise(
+    value, bulk_coeff = _bulk_minimise(
+        cost, np.zeros(len(active)), eval_lib[:, active], kmcs, kmc_err, sfp, method
     )
-    value = res.fun
-    coeff = res.x
-    if not res.success:
-        print(res)
-
     final_values.append(value)
-    final_coeffs.append(coeff)
+    final_bulk_coeffs.append(np.asarray(bulk_coeff).T)
+    # final_coeff_errs.append(coeff_err)
     for i in range(num_components - 1):
-        values = []
-        coeffs = []
+        print(f"SSR Iteration {i}:")
+        iteration_values = []
+        iteration_bulk_coeffs = []  # will be the shape of tmp active
+        # coeff_errs = []
         tmp_actives = []
-        for j in range(len(active)):
+        for j in range(START, len(active)):
+            print(j, end=": ")
             tmp_active = np.delete(active, j)
-
-            res = minimize(
-                drift_cost,
+            bulk_value, bulk_coeffs = _bulk_minimise(
+                cost,
                 np.zeros(len(tmp_active)),
-                args=(eval_lib[:, tmp_active], kmc, sfp),
-                method=method,
+                eval_lib[:, tmp_active],
+                kmcs,
+                kmc_err,
+                sfp,
+                method,
             )
-            value = res.fun
-            coeff = res.x
-            if not res.success:
-                print(res)
-
-            values.append(value)
-            coeffs.append(coeff)
+            iteration_values.append(bulk_value)
+            iteration_bulk_coeffs.append(bulk_coeffs)
             tmp_actives.append(tmp_active)
-
-        chosen = np.argmin(values)
-
-        active = tmp_actives[chosen]
-        final_values.append(values[chosen])
-        coef = np.zeros(num_components)
-        coef[active] = coeffs[chosen]
-        final_coeffs.append(coef)
-    final_values = np.asarray(final_values)
-    final_coeffs = np.asarray(final_coeffs)
-    sympy_lib = np.asarray(sympy_lib)
-    return final_values, final_coeffs, sympy_lib
-
-
-def SSR_Loop_diffusion(x_sym, kmc, sfp):
-    centers, pdf, drift, diffusion = kmc
-    # make the library using x
-    sympy_lib, eval_lib = make_library_diffusion(x_sym, centers)
-    num_components = len(eval_lib)
-    eval_lib = np.asarray(eval_lib).T
-    active = np.arange(num_components)
-    final_values = []
-    final_coeffs = []
-
-    xi0 = np.zeros(len(active))
-    direc = np.eye(len(active))
-    direc[0] *= np.min(diffusion)
-    # xi0[0] = 1.0
-    res = minimize(
-        diffusion_cost,
-        xi0,
-        args=(eval_lib[:, active], kmc, sfp),
-        method=method,
-        # bounds=(0, None),
-        options={"direc": direc},
-    )
-    value = res.fun
-    coeff = res.x
-    if not res.success:
-        print(res)
-
-    final_values.append(value)
-    final_coeffs.append(coeff)
-    for i in range(num_components - 1):
-        values = []
-        coeffs = []
-        tmp_actives = []
-        for j in range(1, len(active)):
-            tmp_active = np.delete(active, j)
-            xi0 = np.zeros(len(tmp_active))
-            # xi0[1:] = 1.0
-
-            direc = np.eye(len(tmp_active))
-            direc[0] *= np.min(diffusion)
-
-            res = minimize(
-                diffusion_cost,
-                xi0,
-                args=(eval_lib[:, tmp_active], kmc, sfp),
-                method=method,
-                # bounds=(0, None),
-                options={"direc": direc},
-            )
-            value = res.fun
-            coeff = res.x
-            if not res.success:
-                print(res)
-
-            values.append(value)
-            coeffs.append(coeff)
-            tmp_actives.append(tmp_active)
-        # print(tmp_actives)
-        # print(values)
-        # print(coeffs)
-        for k in range(len(values)):
-            print(k, values[k], coeffs[k] @ sympy_lib[tmp_actives[k]])
         print()
-        chosen = np.argmin(values)
+        chosen_iteration = np.nanargmin(iteration_values)
 
-        active = tmp_actives[chosen]
-        final_values.append(values[chosen])
-        coef = np.zeros(num_components)
-        coef[active] = coeffs[chosen]
-        final_coeffs.append(coef)
+        active = tmp_actives[chosen_iteration]
+
+        chosen_bulk_coeffs = np.asarray(iteration_bulk_coeffs[chosen_iteration]).T
+        repacked_bulk_coeffs = np.zeros(
+            (num_components, len(iteration_bulk_coeffs[chosen_iteration]))
+        )
+        repacked_bulk_coeffs[active] = chosen_bulk_coeffs
+
+        final_values.append(iteration_values[chosen_iteration])
+        final_bulk_coeffs.append(repacked_bulk_coeffs)
+
     final_values = np.asarray(final_values)
-    final_coeffs = np.asarray(final_coeffs)
+    final_bulk_coeffs = np.asarray(
+        final_bulk_coeffs
+    )  # (num_components, num_components, M)
     sympy_lib = np.asarray(sympy_lib)
-    return final_values, final_coeffs, sympy_lib
+    return final_values, final_bulk_coeffs, sympy_lib
 
 
+# %%
 def get_trajectory_simple(N: int, x0, dt, drift_func, diffusion_func, rng=None):
     if rng is None:
         rng = np.random.default_rng()
@@ -383,6 +346,7 @@ def get_trajectory_simple(N: int, x0, dt, drift_func, diffusion_func, rng=None):
     return time, x
 
 
+# %%
 def do_regression(
     data_path: Path,
     dt: float,
@@ -398,8 +362,25 @@ def do_regression(
     folder_name = data_path.name
     output_path = data_path / folder_name
     output_path.mkdir(511, True, True)
-    kmc = (centers, pdf, mo1, mo2) = load_km(data_path)
-    kmc_err = load_km_err(data_path)
+
+    (
+        centers,
+        pdf_mean,
+        mo1_mean,
+        mo2_mean,
+        pdf_err,
+        mo1_err,
+        mo2_err,
+        pdfs,
+        mo1s,
+        mo2s,
+    ) = load_bootstrap(data_path)
+    kmc = centers, pdf_mean, mo1_mean, mo2_mean
+    kmc_err = pdf_err, mo1_err, mo2_err
+    mo2s[mo2s <= 0] = np.min(mo2s[mo2s > 0])
+    kmcs = centers, pdfs, mo1s, mo2s
+    # kmc = (centers, pdf, mo1, mo2) = load_km(data_path)
+    # kmc_err = load_km_err(data_path)
 
     sfp = SteadyFP(len(centers), centers[1] - centers[0])
 
@@ -412,83 +393,159 @@ def do_regression(
     T_pdf /= np.sum(T_pdf * (centers[1] - centers[0]))
     true_kmc = centers, T_pdf, T_mo1, T_mo2
 
-    plot_km(
-        output_path, kmc, true_kmc, found_kmc=None, kmc_err=kmc_err, found_kmc_err=None
-    )
+    # plot_km(
+    #     output_path, kmc, true_kmc, found_kmc=None, kmc_err=kmc_err, found_kmc_err=None
+    # )
 
-    # %%
     # perform minimisation with SSR Loop
     x = sp.symbols("x")
 
-    if not load or not (data_path / "SSR_results.npz").exists():
+    if not load or not (data_path / "SSR_results_err.npz").exists():
         print("Starting drift SSR Loop")
-        drift_vals, drift_coeffs, sympy_drift_lib = SSR_Loop_drift(x, kmc, sfp)
+        drift_vals, drift_bulk_coeffs, sympy_drift_lib = SSR_Loop_bulk(
+            drift_cost, make_library_drift, x, kmcs, kmc_err, sfp
+        )
         print("Starting diffusion SSR Loop")
-        diffusion_vals, diffusion_coeffs, sympy_diffusion_lib = SSR_Loop_diffusion(
-            x, kmc, sfp
+        diffusion_vals, diffusion_bulk_coeffs, sympy_diffusion_lib = SSR_Loop_bulk(
+            diffusion_cost,
+            make_library_diffusion,
+            x,
+            kmcs,
+            kmc_err,
+            sfp,
+            diffusion=True,
         )
 
         np.savez(
-            data_path / "SSR_results.npz",
+            data_path / "SSR_results_err.npz",
             drift_vals=drift_vals,
-            drift_coeffs=drift_coeffs,
+            drift_bulk_coeffs=drift_bulk_coeffs,
             diffusion_vals=diffusion_vals,
-            diffusion_coeffs=diffusion_coeffs,
+            diffusion_bulk_coeffs=diffusion_bulk_coeffs,
         )
         print("DONE SSR LOOPS")
     else:
         print("Loading SSR results")
-        with np.load(data_path / "SSR_results.npz") as f:
+        with np.load(data_path / "SSR_results_err.npz") as f:
             drift_vals = f["drift_vals"]
-            drift_coeffs = f["drift_coeffs"]
+            drift_bulk_coeffs = f["drift_bulk_coeffs"]
+
             diffusion_vals = f["diffusion_vals"]
-            diffusion_coeffs = f["diffusion_coeffs"]
+            diffusion_bulk_coeffs = f["diffusion_bulk_coeffs"]
+
         sympy_drift_lib, _ = make_library_drift(x, centers)
         sympy_diffusion_lib, _ = make_library_diffusion(x, centers)
 
-    # %%
-    for v, c in zip(drift_vals, drift_coeffs):
-        print(f"{v:.3e} :", c @ sympy_drift_lib)
+    drift_mean_coeffs = np.nanmean(drift_bulk_coeffs, axis=-1)
+    drift_std_coeffs = np.nanstd(drift_bulk_coeffs, axis=-1)
+    diffusion_mean_coeffs = np.nanmean(diffusion_bulk_coeffs, axis=-1)
+    diffusion_std_coeffs = np.nanstd(diffusion_bulk_coeffs, axis=-1)
+
+    for v, c, ce in zip(drift_vals, drift_mean_coeffs, drift_std_coeffs):
+        print(f"{v:.3e} :", end="")
+        for i in range(len(c)):
+            if c[i] == 0:
+                continue
+            if i != 0:
+                print("+", end="")
+            print(
+                f"({c[i]: .3e} +/- {ce[i]:.3e}) {str(sympy_drift_lib[i]).replace('Abs(x)', '|x|'):<5}",
+                end=" ",
+            )
+        print()
     print()
-    chosen = -3  ####
-    chosen_drift_coeff = drift_coeffs[chosen]
-    sympy_drift = chosen_drift_coeff @ sympy_drift_lib
-    func_drift = sp.lambdify(x, sympy_drift)
-    for v, c in zip(diffusion_vals, diffusion_coeffs):
-        print(f"{v:.3e} : ", sp.sqrt(2 * c @ sympy_diffusion_lib))
+
+    chosen_drift = -3  ####
+    # (N, M)
+    chosen_drift_bulk_coeffs = drift_bulk_coeffs[chosen_drift]
+    # (M,)
+    not_nan = ~np.any(np.isnan(chosen_drift_bulk_coeffs), axis=0)
+    # (N, M-nan)
+    chosen_drift_bulk_coeffs = chosen_drift_bulk_coeffs[:, not_nan]
+    # (M-nan,)
+    sympy_drift_bulk = chosen_drift_bulk_coeffs.T @ sympy_drift_lib
+    # (M-nan,), f(x)
+    func_drift_bulk = [sp.lambdify(x, sympy_drift) for sympy_drift in sympy_drift_bulk]
+    # f(x)
+    func_drift_mean = sp.lambdify(x, np.mean(sympy_drift_bulk))
+    found_drift_bulk = []
+    for func_drift in func_drift_bulk:
+        fd = func_drift(centers)
+        if np.ndim(fd) == 0:
+            fd = np.full_like(centers, fd)
+        found_drift_bulk.append(fd)
+    # (x,)
+    found_drift = np.mean(found_drift_bulk, axis=0)
+    # (x,)
+    found_drift_err = np.std(found_drift_bulk, axis=0)
+
+    for v, c, ce in zip(diffusion_vals, diffusion_mean_coeffs, diffusion_std_coeffs):
+        print(f"{v:.3e} : sqrt(", end="")
+        for i in range(len(c)):
+            if c[i] == 0:
+                continue
+            if i != 0:
+                print("+", end="")
+            print(
+                f"({2 * c[i]: .3e} +/- {2 * ce[i]:.3e}) {str(sympy_diffusion_lib[i]):<5}",
+                end=" ",
+            )
+        print(")")
     print()
+
     if ep1 == 0:
-        chosen = -1
+        chosen_diffusion = -1
     else:
-        chosen = -2  ####
-    chosen_diffusion_coeffs = diffusion_coeffs[chosen]
-    sympy_diffusion = chosen_diffusion_coeffs @ sympy_diffusion_lib
-    func_diffusion = sp.lambdify(x, sympy_diffusion)
+        chosen_diffusion = -2  ####
+    chosen_diffusion_bulk_coeffs = diffusion_bulk_coeffs[chosen_diffusion]
+    not_nan = ~np.any(np.isnan(chosen_diffusion_bulk_coeffs), axis=0)
+    chosen_diffusion_bulk_coeffs = chosen_diffusion_bulk_coeffs[:, not_nan]
+    sympy_diffusion_bulk = chosen_diffusion_bulk_coeffs.T @ sympy_diffusion_lib
+    func_diffusion_bulk = [
+        sp.lambdify(x, sympy_diffusion) for sympy_diffusion in sympy_diffusion_bulk
+    ]
+    func_diffusion_mean = sp.lambdify(x, np.mean(sympy_diffusion_bulk))
+    found_diffusion_bulk = []
+    for func_diffusion in func_diffusion_bulk:
+        fd = func_diffusion(centers)
+        if np.ndim(fd) == 0:
+            fd = np.full_like(centers, fd)
+        found_diffusion_bulk.append(fd)
+    found_diffusion = np.mean(found_diffusion_bulk, axis=0)
+    found_diffusion_err = np.std(found_diffusion_bulk, axis=0)
 
-    found_drift = func_drift(centers)
-    if np.ndim(found_drift) == 0:
-        found_drift = np.full_like(centers, found_drift)
-    found_diffusion = func_diffusion(centers)
-    if np.ndim(found_diffusion) == 0:
-        found_diffusion = np.full_like(centers, found_diffusion)
-    found_pdf = sfp.solve(found_drift, found_diffusion)
-    found_pdf /= np.sum(found_pdf * (centers[1] - centers[0]))
+    found_pdf_bulk = []
+    for fdrift, fdiffusion in zip(found_drift_bulk, found_diffusion_bulk):
+        fpdf = sfp.solve(fdrift, fdiffusion)
+        fpdf /= np.sum(fpdf * (centers[1] - centers[0]))
+        found_pdf_bulk.append(fpdf)
+
+    found_pdf = np.mean(np.log(found_pdf_bulk), axis=0)
+    found_pdf -= np.log(np.sum(np.exp(found_pdf) * (centers[1] - centers[0])))
+    found_pdf_err = np.std(np.log(found_pdf_bulk), axis=0)
+
+    # found_pdf = sfp.solve(found_drift, found_diffusion)
+    # found_pdf /= np.sum(found_pdf * (centers[1] - centers[0]))
+
     found_kmc = (centers, found_pdf, found_drift, found_diffusion)
+    found_kmc_err = (found_pdf_err, found_drift_err, found_diffusion_err)
 
-    print("chosen:")
-    print(chosen_drift_coeff @ sympy_drift_lib)
-    print(sp.sqrt(2 * chosen_diffusion_coeffs @ sympy_diffusion_lib))
+    print("Chosen:")
+    print(sp.N(drift_mean_coeffs[chosen_drift] @ sympy_drift_lib, 3))
+    print(
+        sp.sqrt(
+            sp.N(2 * diffusion_mean_coeffs[chosen_diffusion] @ sympy_diffusion_lib, 3)
+        )
+    )
 
-    print("true:")
+    print("True:")
     print(-R * x + m * x**3 - x**3 * sp.Abs(x))
     print(sp.sqrt(ep0 + ep1 * x**2))
 
     # plot found pdf / drift / diffusion on top of data
-    plot_km(output_path, kmc, true_kmc, found_kmc, kmc_err, found_kmc_err=None)
+    plot_km(output_path, kmc, true_kmc, found_kmc, kmc_err, found_kmc_err)
 
-    # %%
     # make and plot prediction
-
     # pred_seed = time_ns()
     if load and (data_path / "prediction.npz").exists():
         print("Loading Prediction")
@@ -505,7 +562,7 @@ def do_regression(
         ### reset the rng
         rng_pred = np.random.default_rng(pred_seed)
         time, found_trajectory = get_trajectory_simple(
-            int(1e7), 0.0, dt, func_drift, func_diffusion, rng_pred
+            int(1e7), 0.0, dt, func_drift_mean, func_diffusion_mean, rng_pred
         )
         np.savez(
             data_path / "prediction.npz",
@@ -514,11 +571,21 @@ def do_regression(
             found_traj=found_trajectory,
         )
 
-    # %%
+    prediction_skip = 1000
     fig, ax = plt.subplots()
-    ax.plot(time[::10], true_trajectory[::10], alpha=1.0, label="True")
+    ax.plot(
+        time[::prediction_skip],
+        true_trajectory[::prediction_skip],
+        alpha=1.0,
+        label="True",
+    )
     ax.plot([])  # shifts colour palette
-    ax.plot(time[::10], found_trajectory[::10], alpha=0.7, label="Prediction")
+    ax.plot(
+        time[::prediction_skip],
+        found_trajectory[::prediction_skip],
+        alpha=0.7,
+        label="Prediction",
+    )
     ax.set_xlabel("Time, $t$")
     ax.set_ylabel("Trajectory, $x(t)$")
     ax.legend()
@@ -526,15 +593,14 @@ def do_regression(
     fig.savefig(output_path / "prediction.png")
     plt.show()
 
-    # %%
     fig, ax = plt.subplots()
-    ax.plot(time[::10], true_trajectory[::10], label="True")
+    ax.plot(time[::prediction_skip], true_trajectory[::prediction_skip], label="True")
     ax.plot([])  # shifts colour palette
     ax.plot(
-        time[::10],
-        found_trajectory[::10]
-        - np.min(found_trajectory[::10])
-        + np.max(true_trajectory[::10]),
+        time[::prediction_skip],
+        found_trajectory[::prediction_skip]
+        - np.min(found_trajectory[::prediction_skip])
+        + np.max(true_trajectory[::prediction_skip]),
         label="Prediction",
     )
     ax.set_xlabel("Time, $t$")
@@ -544,17 +610,32 @@ def do_regression(
     fig.savefig(output_path / "prediction_offset.png")
     plt.show()
 
-    # %%
+    fig, ax = plt.subplots()
+    ax.plot(time[::prediction_skip], true_trajectory[::prediction_skip], label="True")
+    ax.plot([])  # shifts colour palette
+    ax.plot(
+        time[::prediction_skip],
+        true_trajectory[::prediction_skip] - found_trajectory[::prediction_skip],
+        label="Prediction Difference",
+    )
+    ax.set_xlabel("Time, $t$")
+    ax.set_ylabel("Trajectory, $x(t)$")
+    ax.legend()
+    fig.tight_layout()
+    fig.savefig(output_path / "prediction_difference.png")
+    plt.show()
+
     fig, ax = plt.subplots()
     ax.plot(
         [min(true_trajectory), max(true_trajectory)],
         [min(true_trajectory), max(true_trajectory)],
         label="y=x",
+        alpha=0.4,
         color="red",
     )
     ax.scatter(
-        true_trajectory[::1000],
-        found_trajectory[::1000],
+        true_trajectory[::prediction_skip],
+        found_trajectory[::prediction_skip],
         s=plt.rcParams["lines.markersize"] ** 2 / 2,
         marker="+",
         alpha=0.4,
@@ -565,8 +646,7 @@ def do_regression(
     fig.tight_layout()
     fig.savefig(output_path / "prediction_scatter_yx.png")
     plt.show()
-
-    # %%
+    print("Prediction finished")
 
     ### NEEDS COMPLETE REWRITE ###
     # ### Calc P(S) = P(x^4) = P(x) / 4x^3 ###
