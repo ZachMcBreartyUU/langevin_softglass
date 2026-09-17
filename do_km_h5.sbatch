@@ -9,4 +9,4 @@
 # #SBATCH --mem=110G
 #SBATCH --exclusive                      
 module purge                                                                                             
-/usr/bin/time -v ~/miniconda3/envs/langevin/bin/python do_km_h5.py "$@"
+/usr/bin/time -v uv run do_km_h5.py "$@"

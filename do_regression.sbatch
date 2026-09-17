@@ -8,4 +8,4 @@
 #SBATCH --job-name "LR regression"
 
 module purge                                                                                             
-/usr/bin/time -v ~/miniconda3/envs/langevin/bin/python do_regression.py "$@"
+/usr/bin/time -v uv run do_regression.py "$@"

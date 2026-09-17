@@ -10,4 +10,4 @@
 #SBATCH --exclusive
 
 module purge                                                                                             
-/usr/bin/time -v ~/miniconda3/envs/langevin/bin/python do_split_km_h5.py "$@"
+/usr/bin/time -v uv run do_split_km_h5.py "$@"

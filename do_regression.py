@@ -154,7 +154,7 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None, kmc_err=None, found_kmc_er
             )
 
     # limit for the inset is the largest peak between the +/- 1.2
-    lim = np.max(np.abs(mo1)[(centers > 0) * (centers < 1.2)]) * 1.2
+    lim = np.max(mo1[(centers > 0) * (centers < 1.2)]) * 1.2
     mask = np.nonzero((mo1 > -lim) * (mo1 < lim) * (centers > -1.2) * (centers < 1.2))[
         0
     ]
@@ -570,6 +570,10 @@ def do_regression(
             true_traj=true_trajectory,
             found_traj=found_trajectory,
         )
+
+    from sklearn.metrics import r2_score
+
+    print(f"Prediction R2 score is {r2_score(true_trajectory, found_trajectory)}")
 
     prediction_skip = 1000
     fig, ax = plt.subplots()

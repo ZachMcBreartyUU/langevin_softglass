@@ -8,4 +8,4 @@
 #SBATCH --job-name "MakeSize"
                                                    
 module purge                                                                                             
-/usr/bin/time -v ~/miniconda3/envs/langevin/bin/python make_size.py "$@"
+/usr/bin/time -v uv run make_size.py "$@"
