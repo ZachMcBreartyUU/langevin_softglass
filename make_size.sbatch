@@ -3,9 +3,10 @@
 #SBATCH --ntasks-per-node=1
 #SBATCH --threads-per-core=1
 #SBATCH --nodes=1
-#SBATCH --out=/scratch/seismology/zach/paper1/makesize-%j.out
-#SBATCH --error=/scratch/seismology/zach/paper1/makesize-%j.err
+# SBATCH --out=/scratch/seismology/zach/paper1/makesize-%j.out
+# SBATCH --error=/scratch/seismology/zach/paper1/makesize-%j.err
 #SBATCH --job-name "MakeSize"
+# SBATCH --exclusive
                                                    
 module purge                                                                                             
 /usr/bin/time -v uv run make_size.py "$@"

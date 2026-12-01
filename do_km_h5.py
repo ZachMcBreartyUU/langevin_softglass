@@ -21,5 +21,5 @@ flip = args[5] in ["true", "True", True]
 # do_run_plot_h5(path, dt)
 # print("DONE RUN")
 print("STARTING BOOTSTRAPPING")
-bootstrapping(path, dt, Nkm, bw, flip, M=50, N=10**9)
+bootstrapping(path, dt, Nkm, bw, flip, M=50, N=3 * 10**8)
 print("FINISHED BOOTSTRAPPING")

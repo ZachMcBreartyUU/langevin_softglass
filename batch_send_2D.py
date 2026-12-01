@@ -10,8 +10,9 @@ scratch = Path("/scratch/seismology/zach/paper1_data_2D")
 scratch.mkdir(511, True, True)
 
 runs_2D = [
-    # ["stickslip", int(1e9), 1e-3, 0.016, 1e-5, 0.1, 1, 0.05, 0.0],
-    ["shearband", int(1e9), 1e-3, 0.016, 1e-5, 0.1, 1, 0.05, 0.01],
+    # path,              N,   dt,     R,  ep0, ep1, tau, U, lb
+    ["stickslip", int(1e8), 1e-3, 0.016, 1e-5, 0.1, 1, 0.05, 0.0],
+    # ["shearband", int(1e9), 1e-3, 0.016, 1e-5, 0.1, 1, 0.05, 0.01],
 ]
 
 for r in runs_2D:

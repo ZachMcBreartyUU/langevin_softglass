@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import numpy as np
+from sklearn.metrics import r2_score
 
 import matplotlib as mpl
 import matplotlib.pyplot as plt
@@ -80,12 +81,12 @@ def plot_km(path, kmc, true_kmc=None, found_kmc=None, kmc_err=None, found_kmc_er
     fig_pdf.savefig(path / f"pdf_log{suffix}.png")
 
     ax_mo1.set_xlabel("$x$")
-    ax_mo1.set_ylabel("$m^{(1)}(x)$")
+    ax_mo1.set_ylabel("Drift, $A(x)$")
     fig_mo1.tight_layout()
     # fig_mo1.savefig(path / f"moment1{suffix}.png")
 
     ax_mo2.set_xlabel("$x$")
-    ax_mo2.set_ylabel("$m^{(2)}(x)$")
+    ax_mo2.set_ylabel("Diffusion, $C(x)$")
     fig_mo2.tight_layout()
     # fig_mo2.savefig(path / f"moment2{suffix}.png")
     # set min max of the y axis to be the 'true' dataset only
@@ -186,7 +187,7 @@ def drift_cost(xi, lib, kmc, kmc_err, sfp):
     trial_pdf[trial_pdf < 1e-10] = 1e-10
     trial_pdf /= np.sum(trial_pdf * (centers[1] - centers[0]))
 
-    cost2 = np.trapezoid((pdf - trial_pdf) * np.log(pdf / trial_pdf), centers)
+    cost2 = np.trapz((pdf - trial_pdf) * np.log(pdf / trial_pdf), centers)
     if not np.isfinite(cost2):
         return np.inf  # cost * 1e8
 
@@ -501,6 +502,7 @@ def do_regression(
     not_nan = ~np.any(np.isnan(chosen_diffusion_bulk_coeffs), axis=0)
     chosen_diffusion_bulk_coeffs = chosen_diffusion_bulk_coeffs[:, not_nan]
     sympy_diffusion_bulk = chosen_diffusion_bulk_coeffs.T @ sympy_diffusion_lib
+    sympy_diffusion_mean = np.mean(sympy_diffusion_bulk)
     func_diffusion_bulk = [
         sp.lambdify(x, sympy_diffusion) for sympy_diffusion in sympy_diffusion_bulk
     ]
@@ -557,12 +559,12 @@ def do_regression(
         print("Making Prediction")
         rng_pred = np.random.default_rng(pred_seed)
         time, true_trajectory = get_trajectory_simple(
-            int(1e7), 0.0, dt, true_drift_func, true_diffu_func, rng_pred
+            int(1e8), 0.0, dt, true_drift_func, true_diffu_func, rng_pred
         )
         ### reset the rng
         rng_pred = np.random.default_rng(pred_seed)
         time, found_trajectory = get_trajectory_simple(
-            int(1e7), 0.0, dt, func_drift_mean, func_diffusion_mean, rng_pred
+            int(1e8), 0.0, dt, func_drift_mean, func_diffusion_mean, rng_pred
         )
         np.savez(
             data_path / "prediction.npz",
@@ -571,11 +573,14 @@ def do_regression(
             found_traj=found_trajectory,
         )
 
-    from sklearn.metrics import r2_score
+    print(f"Prediction R2 score for y=x: {r2_score(true_trajectory, found_trajectory)}")
 
-    print(f"Prediction R2 score is {r2_score(true_trajectory, found_trajectory)}")
+    a = np.linalg.lstsq(found_trajectory[:, None], true_trajectory)[0]
+    print(
+        f"Prediction R2 score for y=ax: {r2_score(true_trajectory, a[0]*found_trajectory)} for a={a[0]}"
+    )
 
-    prediction_skip = 1000
+    prediction_skip = 10000
     fig, ax = plt.subplots()
     ax.plot(
         time[::prediction_skip],
@@ -652,56 +657,33 @@ def do_regression(
     plt.show()
     print("Prediction finished")
 
-    ### NEEDS COMPLETE REWRITE ###
-    # ### Calc P(S) = P(x^4) = P(x) / 4x^3 ###
-    # ### Compare to theory P(S) ~ 1/S^{5/4 + d/2} ; d = R / ep1 ###
-    # if ep1 == 0:
-    #     print("ep1 = 0, skipping size scaling law")
-    # else:
-    #     mask = centers > 1e-10
-    #     S = centers[mask] ** 4
-    #     S_km = pdf[mask] / (4 * centers[mask] ** 3)
-    #     S_found = found_pdf[mask] / (4 * centers[mask] ** 3)
+    ### Calc P(S) = P(x^4) = P(x) / 4x^3 ###
+    # Found equation only, resample to logscale for more clarity (cannot do for the real data so ignore).
+    log_centers = np.linspace(
+        np.log(np.min(centers[centers > 1e-10])), np.log(np.max(centers)), len(centers)
+    )
+    centers = np.exp(log_centers)
+    dcenters = centers * (log_centers[1] - log_centers[0])
+    A = func_drift_mean(centers)
+    C = func_diffusion_mean(centers)
+    diff_C = sp.lambdify(x, sp.diff(sympy_diffusion_mean, x))(centers)
+    log_P_phi = np.cumsum((A - diff_C) / C * dcenters)
+    log_P_S = log_P_phi - np.log(4 * centers**3)
+    log_S = 4 * log_centers
 
-    #     delta = R / ep1
-    #     A = ep1 / ep0
-    #     switch = np.argmin(np.abs(S - (1 / A) ** 2))
-    #     S_theory = 1 / S ** (5 / 4 + delta / 2)
-    #     S_theory *= S_km[switch + 10] / S_theory[switch + 10]
+    fig, ax = plt.subplots(figsize=(6, 5))
+    ax.plot(np.exp(log_S), np.exp(log_P_S), label="Found")
 
-    #     fig, ax = plt.subplots()
-    #     ax.plot(S, S_theory, label=r"$S^{-5/4-\delta/2}$")
-    #     ax.plot(S, S_km, "--", label="Data")
-    #     ax.plot(S, S_found, "-.", label="Found")
-
-    #     ax.set_xlabel("Size, $S$")
-    #     ax.set_ylabel("Probability Distribution of Size, $P(S)$")
-    #     ax.legend()
-    #     ax.set_xscale("log")
-    #     ax.set_yscale("log")
-    #     fig.tight_layout()
-    #     fig.savefig(output_path / "size_scaling.png")
-
-    #     S_theory2 = 1 / S ** (3 / 4)
-    #     S_theory2 *= S_km[0] / S_theory2[0]
-
-    #     fig, ax = plt.subplots()
-    #     ax.plot(S, S_theory2, label=r"$S^{-3/4}$")
-    #     ax.plot(S, S_theory, label=r"$S^{-5/4-\delta/2}$")
-    #     ax.plot(S, S_km, "--", label="Data")
-    #     ax.plot(S, S_found, "-.", label="Found")
-
-    #     ax.set_xlabel("Size, $S$")
-    #     ax.set_ylabel("Probability Distribution of Size, $P(S)$")
-    #     ax.set_xscale("log")
-    #     ax.set_yscale("log")
-
-    #     ax.legend()
-    #     fig.tight_layout()
-    #     fig.savefig(output_path / "size_scaling2.png")
+    ax.set_xlabel("Size, $S$")
+    ax.set_ylabel("Probability Distribution of Size, $P(S)$")
+    # ax.legend()
+    ax.set_xscale("log")
+    ax.set_yscale("log")
+    fig.tight_layout()
+    fig.savefig(output_path / "size_distribution.png")
 
 
-# %%
+## %%
 if __name__ == "__main__":
     from pathlib import Path
     import sys

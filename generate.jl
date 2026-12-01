@@ -32,4 +32,4 @@ HDF5.h5open(path * "/run.h5", "w") do file
     write(file, "x", sol[:])
 end
 
-Plots.plot(sol.t, sol.u)
+# Plots.plot(sol.t, sol.u)
