@@ -3,7 +3,7 @@ name = "langevin-softglass"
 version = "0.1.0"
 description = "Use a modified version to langevin regression to try and recover soft-glass equations from data."
 readme = "README.md"
-requires-python = "3.12.7"
+requires-python = "== 3.12"
 dependencies = [
     "h5py==3.16.0",
     "jitcsde==1.6.2",
