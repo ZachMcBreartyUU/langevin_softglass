@@ -34,3 +34,9 @@ Could be modified somewhat easily to run on the current computer instead, though
 `SSR_results_err.npz` - results from the SSR loop, including the equations found at each iteration and their errors.
 
 `*.png` - various images showing the results of the regression as well as the data input.
+
+## git-lfs
+
+https://git-lfs.com/ is used to store the large zip files as part of this project.
+The zips store the timeseries for the Lattice Boltzmann simulations (LB_timeseries.zip) and various outputs of the system for the fluidity case (scratch.zip).
+Not included in scratch are the run files since they are ~8GB each.
