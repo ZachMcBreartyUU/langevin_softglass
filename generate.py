@@ -33,6 +33,30 @@ def generate(path: Path, dt, N_timesteps, R, m, ep0, ep1, seed=None):
     del time, x
 
 
+def generate_h5(path: Path, dt, N_timesteps, R, m, ep0, ep1, seed=None):
+
+    phi = y(0)
+
+    f = [-R * phi + m * phi**3 - symengine.Abs(phi) * phi**3]
+    g = [symengine.sqrt(ep0 + ep1 * phi**2)]
+
+    SDE = jitcsde(f, g, n=1, additive=False)
+    SDE.set_initial_value([0.0], 0)
+    SDE.set_seed(seed)
+
+    time = np.arange(0, N_timesteps, dtype=float) * dt
+    x = np.fromiter(
+        (SDE.integrate(t)[0] for t in time),  # type: ignore
+        dtype=float,
+        count=int(N_timesteps),
+    )
+
+    with h5py.File(path / "run.h5") as f:
+        f["time"] = time
+        f["x"] = x
+    del time, x
+
+
 def do_km(path: Path, dt, N_km=100, bw=None, flip_x=False):
     with np.load(path / "run.npz") as f:
         x = f["x"]
