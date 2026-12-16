@@ -3,3 +3,5 @@ __pycache__
 *.lock
 .python-version
 activate
+LB_timeseries/
+scratch/
